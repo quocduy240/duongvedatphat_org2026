@@ -77,17 +77,23 @@ function buildGoogleOAuthService(env: WorkerBindings): WorkersGoogleOAuthAdapter
 }
 
 function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
+  const turnstileAdapter = new CloudflareTurnstileAdapter(
+    env.TURNSTILE_SECRET_KEY,
+    env.ALLOW_DEV_BYPASS_TURNSTILE === 'true',
+    env.TURNSTILE_SITE_KEY ?? ''
+  );
+  const effectiveTurnstileSiteKey = turnstileAdapter.isEnabled()
+    ? (env.TURNSTILE_SITE_KEY ?? '').trim()
+    : '';
+
   return new PublicUseCases(
     new D1TourRepository(env.DB),
     new D1BookingRepository(env.DB),
     new D1ContentRepository(env.DB),
     new KvCacheAdapter(env.KV),
     new R2StorageAdapter(env.R2),
-    new CloudflareTurnstileAdapter(
-      env.TURNSTILE_SECRET_KEY,
-      env.ALLOW_DEV_BYPASS_TURNSTILE === 'true'
-    ),
-    env.TURNSTILE_SITE_KEY ?? '',
+    turnstileAdapter,
+    effectiveTurnstileSiteKey,
     buildEmailService(env),
     env.BOOKING_NOTIFY_EMAIL ?? DEFAULT_BOOKING_NOTIFY_EMAILS
   );

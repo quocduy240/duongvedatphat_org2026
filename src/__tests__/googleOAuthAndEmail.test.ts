@@ -19,6 +19,7 @@ import type {
   TourRepository,
   TurnstilePort,
 } from '../domain/repositories';
+import { CloudflareTurnstileAdapter } from '../infrastructure/cloudflare/turnstile';
 import { verifyAdminJwt } from '../infrastructure/crypto/jwt';
 import { parseEmailRecipients } from '../infrastructure/email/emailService';
 
@@ -328,3 +329,54 @@ describe('Google OAuth 2.0 Admin Sign-In (PKCE, Browser-Bound CSRF State & 3-Gma
     expect(thanhLogin.admin.role).toBe('admin');
   });
 });
+
+describe('CloudflareTurnstileAdapter configuration & anti-spam enforcement', () => {
+  it('allows submissions when Turnstile keys are unconfigured or partially configured (falls back to KV rate limit + honeypot)', async () => {
+    const unconfigured = new CloudflareTurnstileAdapter(undefined, false, '');
+    expect(unconfigured.isEnabled()).toBe(false);
+    expect(await unconfigured.verifyToken('', '127.0.0.1')).toBe(true);
+
+    const secretOnlyWithoutSiteKey = new CloudflareTurnstileAdapter('secret-key-123', false, '');
+    expect(secretOnlyWithoutSiteKey.isEnabled()).toBe(false);
+    expect(await secretOnlyWithoutSiteKey.verifyToken('', '127.0.0.1')).toBe(true);
+
+    const siteKeyOnlyWithoutSecret = new CloudflareTurnstileAdapter('', false, '0x4AAAAAA_site_key');
+    expect(siteKeyOnlyWithoutSecret.isEnabled()).toBe(false);
+    expect(await siteKeyOnlyWithoutSecret.verifyToken('', '127.0.0.1')).toBe(true);
+  });
+
+  it('strictly rejects empty or malformed tokens when both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are configured', async () => {
+    const configured = new CloudflareTurnstileAdapter('secret-key-123', false, '0x4AAAAAA_site_key');
+    expect(configured.isEnabled()).toBe(true);
+    expect(await configured.verifyToken('', '127.0.0.1')).toBe(false);
+    expect(await configured.verifyToken('short', '127.0.0.1')).toBe(false);
+  });
+
+  it('rejects booking submissions that fill the hidden honeypot website field', async () => {
+    const publicUc = new PublicUseCases(
+      {} as TourRepository,
+      {} as BookingRepository,
+      {} as ContentRepository,
+      {} as CachePort,
+      {} as StoragePort,
+      { verifyToken: async () => true },
+      '',
+      {} as EmailPort,
+      ''
+    );
+
+    await expect(
+      publicUc.createBooking(
+        {
+          contact_name: 'Spam Bot',
+          contact_phone: '0909123456',
+          pilgrim_count: 1,
+          turnstile_token: '',
+          website: 'https://spam.example.com',
+        },
+        '127.0.0.1'
+      )
+    ).rejects.toThrow(/không hợp lệ/);
+  });
+});
+

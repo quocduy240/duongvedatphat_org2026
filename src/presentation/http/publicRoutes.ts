@@ -48,6 +48,7 @@ export function createPublicRoutes(
       passport_status_note?: string;
       special_note?: string;
       turnstile_token?: string;
+      website?: string;
       pilgrims?: Array<{
         full_name: string;
         dharma_name?: string;
@@ -66,6 +67,7 @@ export function createPublicRoutes(
         passport_status_note: body.passport_status_note,
         special_note: body.special_note,
         turnstile_token: body.turnstile_token ?? '',
+        website: body.website ?? '',
         pilgrims: body.pilgrims,
       },
       getClientIp(c.req.raw)

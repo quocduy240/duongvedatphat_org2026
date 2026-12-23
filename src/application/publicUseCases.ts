@@ -141,6 +141,7 @@ export class PublicUseCases {
       passport_status_note?: string;
       special_note?: string;
       turnstile_token: string;
+      website?: string;
       pilgrims?: Array<{
         full_name: string;
         dharma_name?: string;
@@ -150,6 +151,10 @@ export class PublicUseCases {
     },
     remoteIp: string | null
   ) {
+    if (input.website && input.website.trim().length > 0) {
+      throw new DomainError('Yêu cầu không hợp lệ.', 400);
+    }
+
     const rlKey = `booking:${remoteIp ?? 'unknown'}`;
     const rl = await this.cache.checkRateLimit(rlKey, 5, 600);
     if (!rl.allowed) {

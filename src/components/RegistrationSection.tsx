@@ -66,6 +66,7 @@ export function RegistrationSection({
   const [roomPreference, setRoomPreference] = useState<RoomPreference>('shared');
   const [passportStatus, setPassportStatus] = useState('Đã có hộ chiếu còn hạn ≥ 6 tháng');
   const [note, setNote] = useState('');
+  const [honeypotWebsite, setHoneypotWebsite] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -190,6 +191,7 @@ export function RegistrationSection({
         passport_status_note: passportStatus,
         special_note: note.trim(),
         turnstile_token: turnstileToken,
+        website: honeypotWebsite,
       });
 
       setConfirmedBooking(result);
@@ -555,6 +557,19 @@ export function RegistrationSection({
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate>
+                {/* Hidden honeypot anti-spam field for bots */}
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="pilgrim-website">Website</label>
+                  <input
+                    id="pilgrim-website"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypotWebsite}
+                    onChange={(e) => setHoneypotWebsite(e.target.value)}
+                  />
+                </div>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#2A1E17]">
                     Phiếu ghi danh hành hương

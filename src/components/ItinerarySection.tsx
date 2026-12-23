@@ -1,0 +1,296 @@
+import { useState, useEffect } from 'react';
+import { ChevronDown, ChevronUp, FileText } from 'lucide-react';
+import {
+  ITINERARY_DAYS,
+  SITE_INFO,
+  type ItineraryRegion,
+} from '../data/pilgrimageData';
+
+interface ItinerarySectionProps {
+  focusedSiteId: string | null;
+  onClearFocusedSite: () => void;
+}
+
+const REGION_FILTERS: { id: ItineraryRegion; label: string }[] = [
+  { id: 'all', label: 'Tất cả (13 chặng)' },
+  { id: 'an-do', label: 'Ấn Độ' },
+  { id: 'nepal', label: 'Nepal' },
+  { id: 'chuyen-bay', label: 'Bay đi & về' },
+];
+
+export function ItinerarySection({
+  focusedSiteId,
+  onClearFocusedSite,
+}: ItinerarySectionProps) {
+  const [regionFilter, setRegionFilter] = useState<ItineraryRegion>('all');
+  const [expandedIds, setExpandedIds] = useState<string[]>([
+    'pre-departure',
+    'day-1',
+    'day-2',
+  ]);
+
+  useEffect(() => {
+    if (!focusedSiteId) return;
+    setRegionFilter('all');
+    const matchingDays = ITINERARY_DAYS.filter(
+      (d) => d.highlightSiteId === focusedSiteId
+    ).map((d) => d.id);
+    if (matchingDays.length > 0) {
+      setExpandedIds(matchingDays);
+    }
+  }, [focusedSiteId]);
+
+  const filteredDays = ITINERARY_DAYS.filter((day) =>
+    regionFilter === 'all' ? true : day.region === regionFilter
+  );
+
+  const allExpanded =
+    filteredDays.length > 0 &&
+    filteredDays.every((day) => expandedIds.includes(day.id));
+
+  const toggleDay = (id: string) => {
+    if (focusedSiteId) onClearFocusedSite();
+    setExpandedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleAll = () => {
+    if (focusedSiteId) onClearFocusedSite();
+    if (allExpanded) {
+      setExpandedIds([]);
+    } else {
+      setExpandedIds(filteredDays.map((d) => d.id));
+    }
+  };
+
+  const jumpToDay = (id: string) => {
+    if (focusedSiteId) onClearFocusedSite();
+    setRegionFilter('all');
+    setExpandedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`itinerary-${id}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  return (
+    <section id="lich-trinh" className="py-14 sm:py-20 lg:py-24">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        {/* Header & Action Controls */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <p className="text-xs sm:text-sm font-medium text-[#965310] tracking-wide">
+              Lịch Trình Chi Tiết Từng Ngày · 19/10 – 31/10/2026
+            </p>
+            <h2 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-[2.65rem] font-semibold text-[#2A1E17] leading-tight">
+              Từng bước chân an lạc qua 12 ngày đất Phật
+            </h2>
+            <p className="mt-3 text-base leading-relaxed text-[#57473D]">
+              Thời khóa được sắp xếp hài hòa giữa chiêm bái, tụng kinh, tọa thiền và nghỉ ngơi tại
+              các tự viện, bảo đảm sức khỏe cho cả người lớn tuổi.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={toggleAll}
+              className="px-4 py-2.5 min-h-[44px] rounded-md border border-[#E4D9C8] bg-[#FAF7F2] text-sm font-medium text-[#2A1E17] hover:bg-[#F2EBE0] transition-colors whitespace-nowrap"
+            >
+              {allExpanded ? 'Thu gọn lịch trình' : 'Mở xem tất cả ngày'}
+            </button>
+
+            <a
+              href={SITE_INFO.pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md border border-[#6E2220]/30 text-sm font-medium text-[#6E2220] hover:bg-[#6E2220]/5 transition-colors whitespace-nowrap"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>Tải lịch trình PDF</span>
+            </a>
+          </div>
+        </div>
+
+        {/* Filter Controls + Quick Day Selector Strip (Mobile-Friendly Horizontal Scroll) */}
+        <div className="mt-8 space-y-4">
+          <div
+            role="tablist"
+            aria-label="Lọc lịch trình theo chặng"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F2EBE0] border border-[#E4D9C8]"
+          >
+            {REGION_FILTERS.map((tab) => {
+              const active = regionFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    if (focusedSiteId) onClearFocusedSite();
+                    setRegionFilter(tab.id);
+                    const nextDays = ITINERARY_DAYS.filter((d) =>
+                      tab.id === 'all' ? true : d.region === tab.id
+                    );
+                    if (tab.id !== 'all') {
+                      setExpandedIds(nextDays.map((d) => d.id));
+                    }
+                  }}
+                  className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#FAF7F2] text-[#6E2220] shadow-xs'
+                      : 'text-[#57473D] hover:text-[#2A1E17]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Quick-jump horizontal day rail — ideal for thumb navigation on phones */}
+          <div
+            aria-label="Chọn nhanh từng ngày"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+          >
+            {ITINERARY_DAYS.map((day) => {
+              const isOpen = expandedIds.includes(day.id);
+              return (
+                <button
+                  key={day.id}
+                  type="button"
+                  onClick={() => jumpToDay(day.id)}
+                  className={`px-3 py-2 min-h-[40px] rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
+                    isOpen
+                      ? 'border-[#6E2220] bg-[#6E2220] text-[#FAF7F2]'
+                      : 'border-[#E4D9C8] bg-[#FAF7F2] text-[#57473D] hover:border-[#B86B1A] hover:text-[#2A1E17]'
+                  }`}
+                >
+                  {day.dayLabel}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Vertical Timeline List */}
+        <div className="mt-8 divide-y divide-[#E4D9C8] border-y border-[#E4D9C8]">
+          {filteredDays.map((day) => {
+            const isOpen = expandedIds.includes(day.id);
+            const isHighlighted =
+              focusedSiteId !== null && day.highlightSiteId === focusedSiteId;
+
+            return (
+              <article
+                key={day.id}
+                id={`itinerary-${day.id}`}
+                className={`scroll-mt-24 transition-colors duration-200 ${
+                  isHighlighted ? 'bg-[#F2EBE0]/80' : 'bg-transparent'
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleDay(day.id)}
+                  className="w-full py-5 sm:py-6 px-2 sm:px-4 text-left flex items-start justify-between gap-4 hover:bg-[#F2EBE0]/45 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B86B1A]"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 flex-1 min-w-0">
+                    {/* Day & Date Column */}
+                    <div className="md:col-span-3 flex flex-row md:flex-col items-baseline md:items-start gap-2 md:gap-0.5 tabular-nums">
+                      <span className="font-serif text-xl sm:text-2xl font-semibold text-[#6E2220]">
+                        {day.dayLabel}
+                      </span>
+                      <span className="text-xs sm:text-sm text-[#7A6A5F]">
+                        {day.dateLabel} · {day.weekday}
+                      </span>
+                    </div>
+
+                    {/* Title & Quiet Metadata Column */}
+                    <div className="md:col-span-9 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#965310] font-medium">
+                        <span>{day.locationTag}</span>
+                        {day.distanceOrRoute && (
+                          <>
+                            <span aria-hidden="true" className="text-[#C9963B]">·</span>
+                            <span className="tabular-nums text-[#7A6A5F]">
+                              {day.distanceOrRoute}
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <h3 className="mt-1 font-serif text-xl sm:text-2xl font-semibold text-[#2A1E17] leading-snug">
+                        {day.title}
+                      </h3>
+                      <p className="mt-1 text-sm text-[#57473D] leading-relaxed">
+                        {day.summary}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    aria-hidden="true"
+                    className="mt-1 w-9 h-9 rounded-md flex items-center justify-center text-[#7A6A5F] shrink-0"
+                  >
+                    {isOpen ? (
+                      <ChevronUp className="w-5 h-5 text-[#6E2220]" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5" />
+                    )}
+                  </span>
+                </button>
+
+                {isOpen && (
+                  <div className="pb-6 sm:pb-8 px-2 sm:px-4 md:pl-[calc(25%+1.5rem)]">
+                    {/* Time-stamped schedule rows */}
+                    <ol className="space-y-3.5 pt-2 border-t border-[#E4D9C8]/80">
+                      {day.events.map((event, idx) => (
+                        <li
+                          key={`${day.id}-${event.time}-${idx}`}
+                          className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[5.5rem_1fr] gap-3 sm:gap-5 items-baseline"
+                        >
+                          <span className="text-sm font-semibold text-[#965310] tabular-nums">
+                            {event.time}
+                          </span>
+                          <p className="text-sm sm:text-[15px] leading-relaxed text-[#2A1E17]">
+                            {event.activity}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+
+                    {/* Optional Quiet Logistics Footnote */}
+                    {(day.accommodation || day.mealNote || day.footnote) && (
+                      <div className="mt-5 pt-3.5 border-t border-[#E4D9C8]/70 flex flex-col gap-1.5 text-xs sm:text-sm text-[#57473D]">
+                        {day.accommodation && (
+                          <p>
+                            <span className="font-semibold text-[#2A1E17]">Nơi nghỉ: </span>
+                            {day.accommodation}
+                          </p>
+                        )}
+                        {day.mealNote && (
+                          <p>
+                            <span className="font-semibold text-[#2A1E17]">Ẩm thực: </span>
+                            {day.mealNote}
+                          </p>
+                        )}
+                        {day.footnote && (
+                          <p className="text-[#6E2220] leading-relaxed">
+                            <span className="font-semibold">Lưu ý khởi hành: </span>
+                            {day.footnote}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}

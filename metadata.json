@@ -1,0 +1,8 @@
+{
+  "name": "Đường Về Đất Phật — duongvedatphat.org",
+  "description": "Chương trình hành hương tâm linh 12 ngày trở về Đất Phật Ấn Độ – Nepal, chiêm bái Tứ Động Tâm (20/10 – 31/10/2026) trên tên miền chính thức duongvedatphat.org.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

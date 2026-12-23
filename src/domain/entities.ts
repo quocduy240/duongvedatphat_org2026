@@ -1,0 +1,210 @@
+export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
+export type BookingStatus = 'pending' | 'confirmed' | 'cancelled';
+export type VisaStatus = 'not_started' | 'submitted' | 'approved' | 'rejected';
+export type RoomPreference = 'shared' | 'single';
+export type DocumentType = 'passport' | 'portrait_4x6' | 'other';
+export type ArticleCategory = 'cam_nang' | 'lich_su' | 'tu_tap';
+
+export interface TourEntity {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  departure_date: string;
+  return_date: string;
+  solar_dates_label: string;
+  lunar_dates_label: string;
+  gathering_note: string;
+  price_vnd: number;
+  deposit_phase1_vnd: number;
+  deposit_phase2_vnd: number;
+  phase2_deadline_days_before: number;
+  max_seats: number;
+  coordinator_name: string;
+  coordinator_phone: string;
+  inclusions: string[];
+  exclusions: string[];
+  deposit_policy_markdown: string;
+  pdf_url: string;
+  status: string;
+  updated_at: string;
+}
+
+export interface HolySiteEntity {
+  id: string;
+  tour_id: string;
+  code: string;
+  sort_order: number;
+  meaning: string;
+  name: string;
+  location: string;
+  country: string;
+  short_desc: string;
+  spiritual_note: string;
+  practice_highlights: string[];
+  itinerary_days_label: string;
+  image_url: string;
+  image_alt: string;
+}
+
+export interface ItineraryEventItem {
+  time: string;
+  activity: string;
+}
+
+export interface ItineraryDayEntity {
+  id: string;
+  tour_id: string;
+  day_number: number;
+  day_label: string;
+  date_label: string;
+  weekday: string;
+  title: string;
+  location_tag: string;
+  distance_or_route: string | null;
+  region: string;
+  accommodation: string | null;
+  meal_note: string | null;
+  summary: string;
+  events: ItineraryEventItem[];
+  footnote: string | null;
+  highlight_site_code: string | null;
+}
+
+export interface BookingEntity {
+  id: string;
+  tour_id: string;
+  booking_code: string;
+  contact_name: string;
+  contact_phone: string;
+  normalized_phone: string;
+  contact_email: string | null;
+  pilgrim_count: number;
+  room_preference: RoomPreference;
+  passport_status_note: string;
+  special_note: string;
+  total_amount_vnd: number;
+  paid_amount_vnd: number;
+  payment_status: PaymentStatus;
+  booking_status: BookingStatus;
+  admin_note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PilgrimEntity {
+  id: string;
+  booking_id: string;
+  full_name: string;
+  dharma_name: string | null;
+  phone: string | null;
+  date_of_birth: string | null;
+  passport_number: string | null;
+  passport_expiry: string | null;
+  india_visa_status: VisaStatus;
+  nepal_visa_status: VisaStatus;
+  dietary_note: string | null;
+  health_note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentEntity {
+  id: string;
+  booking_id: string;
+  phase: number;
+  amount_vnd: number;
+  method: string;
+  reference_note: string;
+  recorded_by_admin_id: string | null;
+  paid_at: string;
+  created_at: string;
+}
+
+export interface PilgrimDocumentEntity {
+  id: string;
+  booking_id: string;
+  pilgrim_id: string | null;
+  doc_type: DocumentType;
+  r2_key: string;
+  original_filename: string;
+  mime_type: string;
+  size_bytes: number;
+  uploaded_at: string;
+}
+
+export interface ArticleEntity {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  content_markdown: string;
+  category: ArticleCategory;
+  youtube_video_id: string | null;
+  source_channel: string | null;
+  source_url: string | null;
+  thumbnail_url: string | null;
+  linked_day_numbers: number[];
+  linked_holy_site_code: string | null;
+  is_featured: boolean;
+  status: string;
+  sort_order: number;
+  published_at: string;
+  updated_at: string;
+}
+
+export interface FaqEntity {
+  id: string;
+  question: string;
+  answer: string;
+  sort_order: number;
+  is_published: boolean;
+  updated_at: string;
+}
+
+export interface AnnouncementEntity {
+  id: string;
+  title: string;
+  body: string;
+  severity: 'info' | 'warning' | 'urgent';
+  is_pinned: boolean;
+  is_published: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminUserEntity {
+  id: string;
+  email: string;
+  full_name: string;
+  password_hash: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditLogEntity {
+  id: string;
+  admin_user_id: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  metadata_json: string;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface DashboardSummary {
+  max_seats: number;
+  booked_seats: number;
+  remaining_seats: number;
+  total_bookings: number;
+  pending_bookings: number;
+  confirmed_bookings: number;
+  total_expected_vnd: number;
+  total_collected_vnd: number;
+  collected_phase1_vnd: number;
+  collected_phase2_vnd: number;
+  passport_warnings_count: number;
+}

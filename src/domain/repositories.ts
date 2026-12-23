@@ -1,0 +1,202 @@
+import type {
+  AdminUserEntity,
+  AnnouncementEntity,
+  ArticleEntity,
+  AuditLogEntity,
+  BookingEntity,
+  BookingStatus,
+  DocumentType,
+  FaqEntity,
+  HolySiteEntity,
+  ItineraryDayEntity,
+  PaymentEntity,
+  PaymentStatus,
+  PilgrimDocumentEntity,
+  PilgrimEntity,
+  RoomPreference,
+  TourEntity,
+  VisaStatus,
+} from './entities';
+
+export interface TourRepository {
+  getPrimaryTour(): Promise<TourEntity | null>;
+  getHolySites(tourId: string): Promise<HolySiteEntity[]>;
+  getItineraryDays(tourId: string): Promise<ItineraryDayEntity[]>;
+  updateTourPolicyAndConfig(
+    tourId: string,
+    patch: {
+      max_seats?: number;
+      inclusions?: string[];
+      exclusions?: string[];
+      deposit_policy_markdown?: string;
+    }
+  ): Promise<void>;
+  updateItineraryDay(
+    dayId: string,
+    patch: {
+      title: string;
+      summary: string;
+      location_tag: string;
+      distance_or_route?: string | null;
+      accommodation?: string | null;
+      meal_note?: string | null;
+      footnote?: string | null;
+      events: { time: string; activity: string }[];
+    }
+  ): Promise<void>;
+}
+
+export interface CreateBookingInput {
+  tour_id: string;
+  booking_code: string;
+  contact_name: string;
+  contact_phone: string;
+  normalized_phone: string;
+  contact_email: string | null;
+  pilgrim_count: number;
+  room_preference: RoomPreference;
+  passport_status_note: string;
+  special_note: string;
+  total_amount_vnd: number;
+  pilgrims: {
+    full_name: string;
+    dharma_name?: string | null;
+    phone?: string | null;
+    passport_expiry?: string | null;
+    health_note?: string | null;
+  }[];
+}
+
+export interface BookingWithDetails {
+  booking: BookingEntity;
+  pilgrims: PilgrimEntity[];
+  payments: PaymentEntity[];
+  documents: PilgrimDocumentEntity[];
+}
+
+export interface BookingRepository {
+  getSeatUsageByTour(
+    tourId: string
+  ): Promise<Array<{ pilgrim_count: number; booking_status: string }>>;
+  createBookingWithPilgrims(input: CreateBookingInput): Promise<BookingEntity>;
+  findBookingByCodeAndPhone(
+    bookingCode: string,
+    normalizedPhone: string
+  ): Promise<BookingWithDetails | null>;
+  findBookingByCode(bookingCode: string): Promise<BookingEntity | null>;
+  findBookingById(bookingId: string): Promise<BookingWithDetails | null>;
+  listAllBookings(tourId: string): Promise<BookingEntity[]>;
+  listAllBookingsWithPilgrims(
+    tourId: string
+  ): Promise<Array<{ booking: BookingEntity; pilgrims: PilgrimEntity[] }>>;
+  listAllPayments(tourId: string): Promise<PaymentEntity[]>;
+  updateBookingAdminFields(
+    bookingId: string,
+    patch: { booking_status?: BookingStatus; admin_note?: string }
+  ): Promise<void>;
+  recordPaymentAndUpdateBooking(input: {
+    booking_id: string;
+    phase: number;
+    amount_vnd: number;
+    method: string;
+    reference_note: string;
+    recorded_by_admin_id: string;
+    paid_at: string;
+    next_paid_amount_vnd: number;
+    next_payment_status: PaymentStatus;
+  }): Promise<PaymentEntity>;
+  updatePilgrim(
+    pilgrimId: string,
+    patch: {
+      full_name?: string;
+      dharma_name?: string | null;
+      phone?: string | null;
+      date_of_birth?: string | null;
+      passport_number?: string | null;
+      passport_expiry?: string | null;
+      india_visa_status?: VisaStatus;
+      nepal_visa_status?: VisaStatus;
+      dietary_note?: string | null;
+      health_note?: string | null;
+    }
+  ): Promise<void>;
+  createPilgrimDocument(input: {
+    booking_id: string;
+    pilgrim_id: string | null;
+    doc_type: DocumentType;
+    r2_key: string;
+    original_filename: string;
+    mime_type: string;
+    size_bytes: number;
+  }): Promise<PilgrimDocumentEntity>;
+  findDocumentById(documentId: string): Promise<PilgrimDocumentEntity | null>;
+}
+
+export interface ContentRepository {
+  listArticles(onlyPublished: boolean): Promise<ArticleEntity[]>;
+  getArticleBySlug(slug: string, onlyPublished: boolean): Promise<ArticleEntity | null>;
+  createArticle(
+    input: Omit<ArticleEntity, 'id' | 'published_at' | 'updated_at'>
+  ): Promise<ArticleEntity>;
+  updateArticle(
+    id: string,
+    patch: Partial<Omit<ArticleEntity, 'id' | 'published_at' | 'updated_at'>>
+  ): Promise<void>;
+  deleteArticle(id: string): Promise<void>;
+
+  listFaqs(onlyPublished: boolean): Promise<FaqEntity[]>;
+  createFaq(input: Omit<FaqEntity, 'id' | 'updated_at'>): Promise<FaqEntity>;
+  updateFaq(id: string, patch: Partial<Omit<FaqEntity, 'id' | 'updated_at'>>): Promise<void>;
+  deleteFaq(id: string): Promise<void>;
+
+  listAnnouncements(onlyPublished: boolean): Promise<AnnouncementEntity[]>;
+  createAnnouncement(
+    input: Omit<AnnouncementEntity, 'id' | 'created_at' | 'updated_at'>
+  ): Promise<AnnouncementEntity>;
+  updateAnnouncement(
+    id: string,
+    patch: Partial<Omit<AnnouncementEntity, 'id' | 'created_at' | 'updated_at'>>
+  ): Promise<void>;
+  deleteAnnouncement(id: string): Promise<void>;
+}
+
+export interface AdminRepository {
+  countAdminUsers(): Promise<number>;
+  findAdminByEmail(email: string): Promise<AdminUserEntity | null>;
+  findAdminById(id: string): Promise<AdminUserEntity | null>;
+  createAdminUser(input: {
+    email: string;
+    full_name: string;
+    password_hash: string;
+    role: string;
+  }): Promise<AdminUserEntity>;
+  appendAuditLog(input: Omit<AuditLogEntity, 'id' | 'created_at'>): Promise<void>;
+}
+
+export interface CachePort {
+  getJson<T>(key: string): Promise<T | null>;
+  putJson(key: string, value: unknown, ttlSeconds: number): Promise<void>;
+  delete(key: string): Promise<void>;
+  checkRateLimit(
+    key: string,
+    maxRequests: number,
+    windowSeconds: number
+  ): Promise<{ allowed: boolean; remaining: number }>;
+}
+
+export interface StoragePort {
+  putObject(
+    key: string,
+    body: ArrayBuffer,
+    contentType: string
+  ): Promise<void>;
+  getObject(key: string): Promise<{
+    body: ReadableStream | null;
+    contentType: string;
+    etag: string;
+  } | null>;
+}
+
+export interface TurnstilePort {
+  verifyToken(token: string, remoteIp: string | null): Promise<boolean>;
+}

@@ -9,6 +9,8 @@
     "preview": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:init": "wrangler d1 execute duongvedatphatorg2026-db --remote --file=./schema.sql",
+    "db:seed": "wrangler d1 execute duongvedatphatorg2026-db --remote --file=./seed.sql",
+    "test": "vitest run",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },
@@ -16,12 +18,14 @@
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "hono": "^5.0.5",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "express": "^4.21.2",
-    "dotenv": "^17.2.3"
+    "vitest": "^5.1.2"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

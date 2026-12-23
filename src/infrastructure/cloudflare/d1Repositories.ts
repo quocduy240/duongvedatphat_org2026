@@ -1,0 +1,972 @@
+import type {
+  AdminUserEntity,
+  AnnouncementEntity,
+  ArticleCategory,
+  ArticleEntity,
+  AuditLogEntity,
+  BookingEntity,
+  BookingStatus,
+  DocumentType,
+  FaqEntity,
+  HolySiteEntity,
+  ItineraryDayEntity,
+  ItineraryEventItem,
+  PaymentEntity,
+  PaymentStatus,
+  PilgrimDocumentEntity,
+  PilgrimEntity,
+  RoomPreference,
+  TourEntity,
+  VisaStatus,
+} from '../../domain/entities';
+import type {
+  AdminRepository,
+  BookingRepository,
+  BookingWithDetails,
+  ContentRepository,
+  CreateBookingInput,
+  TourRepository,
+} from '../../domain/repositories';
+
+function safeParseJsonArray<T>(raw: unknown): T[] {
+  if (typeof raw !== 'string' || !raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function mapTourRow(row: Record<string, unknown>): TourEntity {
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    title: String(row.title),
+    subtitle: String(row.subtitle),
+    departure_date: String(row.departure_date),
+    return_date: String(row.return_date),
+    solar_dates_label: String(row.solar_dates_label),
+    lunar_dates_label: String(row.lunar_dates_label),
+    gathering_note: String(row.gathering_note),
+    price_vnd: Number(row.price_vnd),
+    deposit_phase1_vnd: Number(row.deposit_phase1_vnd),
+    deposit_phase2_vnd: Number(row.deposit_phase2_vnd),
+    phase2_deadline_days_before: Number(row.phase2_deadline_days_before ?? 15),
+    max_seats: Number(row.max_seats ?? 30),
+    coordinator_name: String(row.coordinator_name),
+    coordinator_phone: String(row.coordinator_phone),
+    inclusions: safeParseJsonArray<string>(row.inclusions_json),
+    exclusions: safeParseJsonArray<string>(row.exclusions_json),
+    deposit_policy_markdown: String(row.deposit_policy_markdown ?? ''),
+    pdf_url: String(row.pdf_url ?? ''),
+    status: String(row.status ?? 'open'),
+    updated_at: String(row.updated_at ?? ''),
+  };
+}
+
+function mapHolySiteRow(row: Record<string, unknown>): HolySiteEntity {
+  return {
+    id: String(row.id),
+    tour_id: String(row.tour_id),
+    code: String(row.code),
+    sort_order: Number(row.sort_order ?? 0),
+    meaning: String(row.meaning),
+    name: String(row.name),
+    location: String(row.location),
+    country: String(row.country),
+    short_desc: String(row.short_desc),
+    spiritual_note: String(row.spiritual_note),
+    practice_highlights: safeParseJsonArray<string>(row.practice_highlights_json),
+    itinerary_days_label: String(row.itinerary_days_label),
+    image_url: String(row.image_url),
+    image_alt: String(row.image_alt),
+  };
+}
+
+function mapItineraryRow(row: Record<string, unknown>): ItineraryDayEntity {
+  return {
+    id: String(row.id),
+    tour_id: String(row.tour_id),
+    day_number: Number(row.day_number),
+    day_label: String(row.day_label),
+    date_label: String(row.date_label),
+    weekday: String(row.weekday),
+    title: String(row.title),
+    location_tag: String(row.location_tag),
+    distance_or_route: row.distance_or_route ? String(row.distance_or_route) : null,
+    region: String(row.region),
+    accommodation: row.accommodation ? String(row.accommodation) : null,
+    meal_note: row.meal_note ? String(row.meal_note) : null,
+    summary: String(row.summary),
+    events: safeParseJsonArray<ItineraryEventItem>(row.events_json),
+    footnote: row.footnote ? String(row.footnote) : null,
+    highlight_site_code: row.highlight_site_code ? String(row.highlight_site_code) : null,
+  };
+}
+
+function mapBookingRow(row: Record<string, unknown>): BookingEntity {
+  return {
+    id: String(row.id),
+    tour_id: String(row.tour_id),
+    booking_code: String(row.booking_code),
+    contact_name: String(row.contact_name),
+    contact_phone: String(row.contact_phone),
+    normalized_phone: String(row.normalized_phone),
+    contact_email: row.contact_email ? String(row.contact_email) : null,
+    pilgrim_count: Number(row.pilgrim_count),
+    room_preference: (row.room_preference === 'single' ? 'single' : 'shared') as RoomPreference,
+    passport_status_note: String(row.passport_status_note ?? ''),
+    special_note: String(row.special_note ?? ''),
+    total_amount_vnd: Number(row.total_amount_vnd),
+    paid_amount_vnd: Number(row.paid_amount_vnd ?? 0),
+    payment_status: String(row.payment_status ?? 'unpaid') as PaymentStatus,
+    booking_status: String(row.booking_status ?? 'pending') as BookingStatus,
+    admin_note: String(row.admin_note ?? ''),
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+  };
+}
+
+function mapPilgrimRow(row: Record<string, unknown>): PilgrimEntity {
+  return {
+    id: String(row.id),
+    booking_id: String(row.booking_id),
+    full_name: String(row.full_name),
+    dharma_name: row.dharma_name ? String(row.dharma_name) : null,
+    phone: row.phone ? String(row.phone) : null,
+    date_of_birth: row.date_of_birth ? String(row.date_of_birth) : null,
+    passport_number: row.passport_number ? String(row.passport_number) : null,
+    passport_expiry: row.passport_expiry ? String(row.passport_expiry) : null,
+    india_visa_status: String(row.india_visa_status ?? 'not_started') as VisaStatus,
+    nepal_visa_status: String(row.nepal_visa_status ?? 'not_started') as VisaStatus,
+    dietary_note: row.dietary_note ? String(row.dietary_note) : null,
+    health_note: row.health_note ? String(row.health_note) : null,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+  };
+}
+
+function mapPaymentRow(row: Record<string, unknown>): PaymentEntity {
+  return {
+    id: String(row.id),
+    booking_id: String(row.booking_id),
+    phase: Number(row.phase),
+    amount_vnd: Number(row.amount_vnd),
+    method: String(row.method ?? 'bank_transfer'),
+    reference_note: String(row.reference_note ?? ''),
+    recorded_by_admin_id: row.recorded_by_admin_id ? String(row.recorded_by_admin_id) : null,
+    paid_at: String(row.paid_at),
+    created_at: String(row.created_at),
+  };
+}
+
+function mapDocumentRow(row: Record<string, unknown>): PilgrimDocumentEntity {
+  return {
+    id: String(row.id),
+    booking_id: String(row.booking_id),
+    pilgrim_id: row.pilgrim_id ? String(row.pilgrim_id) : null,
+    doc_type: String(row.doc_type) as DocumentType,
+    r2_key: String(row.r2_key),
+    original_filename: String(row.original_filename),
+    mime_type: String(row.mime_type),
+    size_bytes: Number(row.size_bytes),
+    uploaded_at: String(row.uploaded_at),
+  };
+}
+
+function mapArticleRow(row: Record<string, unknown>): ArticleEntity {
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    title: String(row.title),
+    excerpt: String(row.excerpt),
+    content_markdown: String(row.content_markdown),
+    category: String(row.category ?? 'cam_nang') as ArticleCategory,
+    youtube_video_id: row.youtube_video_id ? String(row.youtube_video_id) : null,
+    source_channel: row.source_channel ? String(row.source_channel) : null,
+    source_url: row.source_url ? String(row.source_url) : null,
+    thumbnail_url: row.thumbnail_url ? String(row.thumbnail_url) : null,
+    linked_day_numbers: safeParseJsonArray<number>(row.linked_day_numbers_json),
+    linked_holy_site_code: row.linked_holy_site_code ? String(row.linked_holy_site_code) : null,
+    is_featured: Number(row.is_featured ?? 0) === 1,
+    status: String(row.status ?? 'published'),
+    sort_order: Number(row.sort_order ?? 0),
+    published_at: String(row.published_at),
+    updated_at: String(row.updated_at),
+  };
+}
+
+function mapFaqRow(row: Record<string, unknown>): FaqEntity {
+  return {
+    id: String(row.id),
+    question: String(row.question),
+    answer: String(row.answer),
+    sort_order: Number(row.sort_order ?? 0),
+    is_published: Number(row.is_published ?? 1) === 1,
+    updated_at: String(row.updated_at),
+  };
+}
+
+function mapAnnouncementRow(row: Record<string, unknown>): AnnouncementEntity {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    body: String(row.body),
+    severity: (row.severity === 'urgent' || row.severity === 'warning'
+      ? row.severity
+      : 'info') as 'info' | 'warning' | 'urgent',
+    is_pinned: Number(row.is_pinned ?? 0) === 1,
+    is_published: Number(row.is_published ?? 1) === 1,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+  };
+}
+
+function mapAdminRow(row: Record<string, unknown>): AdminUserEntity {
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    full_name: String(row.full_name),
+    password_hash: String(row.password_hash),
+    role: String(row.role ?? 'admin'),
+    is_active: Number(row.is_active ?? 1) === 1,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+  };
+}
+
+export class D1TourRepository implements TourRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async getPrimaryTour(): Promise<TourEntity | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM tours ORDER BY departure_date ASC LIMIT 1')
+      .first<Record<string, unknown>>();
+    return row ? mapTourRow(row) : null;
+  }
+
+  async getHolySites(tourId: string): Promise<HolySiteEntity[]> {
+    const { results } = await this.db
+      .prepare('SELECT * FROM holy_sites WHERE tour_id = ? ORDER BY sort_order ASC')
+      .bind(tourId)
+      .all<Record<string, unknown>>();
+    return results.map(mapHolySiteRow);
+  }
+
+  async getItineraryDays(tourId: string): Promise<ItineraryDayEntity[]> {
+    const { results } = await this.db
+      .prepare('SELECT * FROM itinerary_days WHERE tour_id = ? ORDER BY day_number ASC')
+      .bind(tourId)
+      .all<Record<string, unknown>>();
+    return results.map(mapItineraryRow);
+  }
+
+  async updateTourPolicyAndConfig(
+    tourId: string,
+    patch: {
+      max_seats?: number;
+      inclusions?: string[];
+      exclusions?: string[];
+      deposit_policy_markdown?: string;
+    }
+  ): Promise<void> {
+    const existing = await this.getPrimaryTour();
+    if (!existing || existing.id !== tourId) return;
+
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'UPDATE tours SET max_seats = ?, inclusions_json = ?, exclusions_json = ?, deposit_policy_markdown = ?, updated_at = ? WHERE id = ?'
+      )
+      .bind(
+        patch.max_seats ?? existing.max_seats,
+        JSON.stringify(patch.inclusions ?? existing.inclusions),
+        JSON.stringify(patch.exclusions ?? existing.exclusions),
+        patch.deposit_policy_markdown ?? existing.deposit_policy_markdown,
+        now,
+        tourId
+      )
+      .run();
+  }
+
+  async updateItineraryDay(
+    dayId: string,
+    patch: {
+      title: string;
+      summary: string;
+      location_tag: string;
+      distance_or_route?: string | null;
+      accommodation?: string | null;
+      meal_note?: string | null;
+      footnote?: string | null;
+      events: { time: string; activity: string }[];
+    }
+  ): Promise<void> {
+    await this.db
+      .prepare(
+        'UPDATE itinerary_days SET title = ?, summary = ?, location_tag = ?, distance_or_route = ?, accommodation = ?, meal_note = ?, footnote = ?, events_json = ? WHERE id = ?'
+      )
+      .bind(
+        patch.title,
+        patch.summary,
+        patch.location_tag,
+        patch.distance_or_route ?? null,
+        patch.accommodation ?? null,
+        patch.meal_note ?? null,
+        patch.footnote ?? null,
+        JSON.stringify(patch.events),
+        dayId
+      )
+      .run();
+  }
+}
+
+export class D1BookingRepository implements BookingRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async getSeatUsageByTour(
+    tourId: string
+  ): Promise<Array<{ pilgrim_count: number; booking_status: string }>> {
+    const { results } = await this.db
+      .prepare('SELECT pilgrim_count, booking_status FROM bookings WHERE tour_id = ?')
+      .bind(tourId)
+      .all<Record<string, unknown>>();
+    return results.map((r) => ({
+      pilgrim_count: Number(r.pilgrim_count ?? 0),
+      booking_status: String(r.booking_status ?? 'pending'),
+    }));
+  }
+
+  async createBookingWithPilgrims(input: CreateBookingInput): Promise<BookingEntity> {
+    const bookingId = `bkg_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+
+    const statements: D1PreparedStatement[] = [
+      this.db
+        .prepare(
+          'INSERT INTO bookings (id, tour_id, booking_code, contact_name, contact_phone, normalized_phone, contact_email, pilgrim_count, room_preference, passport_status_note, special_note, total_amount_vnd, paid_amount_vnd, payment_status, booking_status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          bookingId,
+          input.tour_id,
+          input.booking_code,
+          input.contact_name,
+          input.contact_phone,
+          input.normalized_phone,
+          input.contact_email,
+          input.pilgrim_count,
+          input.room_preference,
+          input.passport_status_note,
+          input.special_note,
+          input.total_amount_vnd,
+          'unpaid',
+          'pending',
+          '',
+          now,
+          now
+        ),
+    ];
+
+    for (const p of input.pilgrims) {
+      statements.push(
+        this.db
+          .prepare(
+            'INSERT INTO pilgrims (id, booking_id, full_name, dharma_name, phone, passport_expiry, india_visa_status, nepal_visa_status, health_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          )
+          .bind(
+            `plg_${crypto.randomUUID()}`,
+            bookingId,
+            p.full_name,
+            p.dharma_name ?? null,
+            p.phone ?? null,
+            p.passport_expiry ?? null,
+            'not_started',
+            'not_started',
+            p.health_note ?? null,
+            now,
+            now
+          )
+      );
+    }
+
+    await this.db.batch(statements);
+
+    return {
+      id: bookingId,
+      tour_id: input.tour_id,
+      booking_code: input.booking_code,
+      contact_name: input.contact_name,
+      contact_phone: input.contact_phone,
+      normalized_phone: input.normalized_phone,
+      contact_email: input.contact_email,
+      pilgrim_count: input.pilgrim_count,
+      room_preference: input.room_preference,
+      passport_status_note: input.passport_status_note,
+      special_note: input.special_note,
+      total_amount_vnd: input.total_amount_vnd,
+      paid_amount_vnd: 0,
+      payment_status: 'unpaid',
+      booking_status: 'pending',
+      admin_note: '',
+      created_at: now,
+      updated_at: now,
+    };
+  }
+
+  private async hydrateBooking(booking: BookingEntity): Promise<BookingWithDetails> {
+    const [pilgrimsRes, paymentsRes, docsRes] = await Promise.all([
+      this.db
+        .prepare('SELECT * FROM pilgrims WHERE booking_id = ? ORDER BY created_at ASC')
+        .bind(booking.id)
+        .all<Record<string, unknown>>(),
+      this.db
+        .prepare('SELECT * FROM payments WHERE booking_id = ? ORDER BY paid_at DESC')
+        .bind(booking.id)
+        .all<Record<string, unknown>>(),
+      this.db
+        .prepare('SELECT * FROM pilgrim_documents WHERE booking_id = ? ORDER BY uploaded_at DESC')
+        .bind(booking.id)
+        .all<Record<string, unknown>>(),
+    ]);
+
+    return {
+      booking,
+      pilgrims: pilgrimsRes.results.map(mapPilgrimRow),
+      payments: paymentsRes.results.map(mapPaymentRow),
+      documents: docsRes.results.map(mapDocumentRow),
+    };
+  }
+
+  async findBookingByCodeAndPhone(
+    bookingCode: string,
+    normalizedPhone: string
+  ): Promise<BookingWithDetails | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM bookings WHERE booking_code = ? AND normalized_phone = ? LIMIT 1')
+      .bind(bookingCode.toUpperCase(), normalizedPhone)
+      .first<Record<string, unknown>>();
+    if (!row) return null;
+    return this.hydrateBooking(mapBookingRow(row));
+  }
+
+  async findBookingByCode(bookingCode: string): Promise<BookingEntity | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM bookings WHERE booking_code = ? LIMIT 1')
+      .bind(bookingCode.toUpperCase())
+      .first<Record<string, unknown>>();
+    return row ? mapBookingRow(row) : null;
+  }
+
+  async findBookingById(bookingId: string): Promise<BookingWithDetails | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM bookings WHERE id = ? LIMIT 1')
+      .bind(bookingId)
+      .first<Record<string, unknown>>();
+    if (!row) return null;
+    return this.hydrateBooking(mapBookingRow(row));
+  }
+
+  async listAllBookings(tourId: string): Promise<BookingEntity[]> {
+    const { results } = await this.db
+      .prepare('SELECT * FROM bookings WHERE tour_id = ? ORDER BY created_at DESC')
+      .bind(tourId)
+      .all<Record<string, unknown>>();
+    return results.map(mapBookingRow);
+  }
+
+  async listAllBookingsWithPilgrims(
+    tourId: string
+  ): Promise<Array<{ booking: BookingEntity; pilgrims: PilgrimEntity[] }>> {
+    const bookings = await this.listAllBookings(tourId);
+    const { results: pilgrimRows } = await this.db
+      .prepare(
+        'SELECT p.* FROM pilgrims p INNER JOIN bookings b ON p.booking_id = b.id WHERE b.tour_id = ? ORDER BY p.created_at ASC'
+      )
+      .bind(tourId)
+      .all<Record<string, unknown>>();
+
+    const byBooking = new Map<string, PilgrimEntity[]>();
+    for (const row of pilgrimRows) {
+      const pilgrim = mapPilgrimRow(row);
+      const list = byBooking.get(pilgrim.booking_id) ?? [];
+      list.push(pilgrim);
+      byBooking.set(pilgrim.booking_id, list);
+    }
+
+    return bookings.map((booking) => ({
+      booking,
+      pilgrims: byBooking.get(booking.id) ?? [],
+    }));
+  }
+
+  async listAllPayments(tourId: string): Promise<PaymentEntity[]> {
+    const { results } = await this.db
+      .prepare(
+        'SELECT pay.* FROM payments pay INNER JOIN bookings b ON pay.booking_id = b.id WHERE b.tour_id = ? ORDER BY pay.paid_at DESC'
+      )
+      .bind(tourId)
+      .all<Record<string, unknown>>();
+    return results.map(mapPaymentRow);
+  }
+
+  async updateBookingAdminFields(
+    bookingId: string,
+    patch: { booking_status?: BookingStatus; admin_note?: string }
+  ): Promise<void> {
+    const existing = await this.db
+      .prepare('SELECT booking_status, admin_note FROM bookings WHERE id = ?')
+      .bind(bookingId)
+      .first<Record<string, unknown>>();
+    if (!existing) return;
+
+    const now = new Date().toISOString();
+    await this.db
+      .prepare('UPDATE bookings SET booking_status = ?, admin_note = ?, updated_at = ? WHERE id = ?')
+      .bind(
+        patch.booking_status ?? String(existing.booking_status),
+        patch.admin_note ?? String(existing.admin_note ?? ''),
+        now,
+        bookingId
+      )
+      .run();
+  }
+
+  async recordPaymentAndUpdateBooking(input: {
+    booking_id: string;
+    phase: number;
+    amount_vnd: number;
+    method: string;
+    reference_note: string;
+    recorded_by_admin_id: string;
+    paid_at: string;
+    next_paid_amount_vnd: number;
+    next_payment_status: PaymentStatus;
+  }): Promise<PaymentEntity> {
+    const paymentId = `pay_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+
+    await this.db.batch([
+      this.db
+        .prepare(
+          'INSERT INTO payments (id, booking_id, phase, amount_vnd, method, reference_note, recorded_by_admin_id, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          paymentId,
+          input.booking_id,
+          input.phase,
+          input.amount_vnd,
+          input.method,
+          input.reference_note,
+          input.recorded_by_admin_id,
+          input.paid_at,
+          now
+        ),
+      this.db
+        .prepare(
+          'UPDATE bookings SET paid_amount_vnd = ?, payment_status = ?, booking_status = CASE WHEN booking_status = ? THEN ? ELSE booking_status END, updated_at = ? WHERE id = ?'
+        )
+        .bind(
+          input.next_paid_amount_vnd,
+          input.next_payment_status,
+          'pending',
+          'confirmed',
+          now,
+          input.booking_id
+        ),
+    ]);
+
+    return {
+      id: paymentId,
+      booking_id: input.booking_id,
+      phase: input.phase,
+      amount_vnd: input.amount_vnd,
+      method: input.method,
+      reference_note: input.reference_note,
+      recorded_by_admin_id: input.recorded_by_admin_id,
+      paid_at: input.paid_at,
+      created_at: now,
+    };
+  }
+
+  async updatePilgrim(
+    pilgrimId: string,
+    patch: {
+      full_name?: string;
+      dharma_name?: string | null;
+      phone?: string | null;
+      date_of_birth?: string | null;
+      passport_number?: string | null;
+      passport_expiry?: string | null;
+      india_visa_status?: VisaStatus;
+      nepal_visa_status?: VisaStatus;
+      dietary_note?: string | null;
+      health_note?: string | null;
+    }
+  ): Promise<void> {
+    const row = await this.db
+      .prepare('SELECT * FROM pilgrims WHERE id = ?')
+      .bind(pilgrimId)
+      .first<Record<string, unknown>>();
+    if (!row) return;
+    const current = mapPilgrimRow(row);
+    const now = new Date().toISOString();
+
+    await this.db
+      .prepare(
+        'UPDATE pilgrims SET full_name = ?, dharma_name = ?, phone = ?, date_of_birth = ?, passport_number = ?, passport_expiry = ?, india_visa_status = ?, nepal_visa_status = ?, dietary_note = ?, health_note = ?, updated_at = ? WHERE id = ?'
+      )
+      .bind(
+        patch.full_name ?? current.full_name,
+        patch.dharma_name !== undefined ? patch.dharma_name : current.dharma_name,
+        patch.phone !== undefined ? patch.phone : current.phone,
+        patch.date_of_birth !== undefined ? patch.date_of_birth : current.date_of_birth,
+        patch.passport_number !== undefined ? patch.passport_number : current.passport_number,
+        patch.passport_expiry !== undefined ? patch.passport_expiry : current.passport_expiry,
+        patch.india_visa_status ?? current.india_visa_status,
+        patch.nepal_visa_status ?? current.nepal_visa_status,
+        patch.dietary_note !== undefined ? patch.dietary_note : current.dietary_note,
+        patch.health_note !== undefined ? patch.health_note : current.health_note,
+        now,
+        pilgrimId
+      )
+      .run();
+  }
+
+  async createPilgrimDocument(input: {
+    booking_id: string;
+    pilgrim_id: string | null;
+    doc_type: DocumentType;
+    r2_key: string;
+    original_filename: string;
+    mime_type: string;
+    size_bytes: number;
+  }): Promise<PilgrimDocumentEntity> {
+    const id = `doc_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'INSERT INTO pilgrim_documents (id, booking_id, pilgrim_id, doc_type, r2_key, original_filename, mime_type, size_bytes, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        id,
+        input.booking_id,
+        input.pilgrim_id,
+        input.doc_type,
+        input.r2_key,
+        input.original_filename,
+        input.mime_type,
+        input.size_bytes,
+        now
+      )
+      .run();
+
+    return {
+      id,
+      booking_id: input.booking_id,
+      pilgrim_id: input.pilgrim_id,
+      doc_type: input.doc_type,
+      r2_key: input.r2_key,
+      original_filename: input.original_filename,
+      mime_type: input.mime_type,
+      size_bytes: input.size_bytes,
+      uploaded_at: now,
+    };
+  }
+
+  async findDocumentById(documentId: string): Promise<PilgrimDocumentEntity | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM pilgrim_documents WHERE id = ? LIMIT 1')
+      .bind(documentId)
+      .first<Record<string, unknown>>();
+    return row ? mapDocumentRow(row) : null;
+  }
+}
+
+export class D1ContentRepository implements ContentRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async listArticles(onlyPublished: boolean): Promise<ArticleEntity[]> {
+    const sql = onlyPublished
+      ? 'SELECT * FROM articles WHERE status = ? ORDER BY sort_order ASC, published_at DESC'
+      : 'SELECT * FROM articles ORDER BY sort_order ASC, published_at DESC';
+    const stmt = onlyPublished ? this.db.prepare(sql).bind('published') : this.db.prepare(sql);
+    const { results } = await stmt.all<Record<string, unknown>>();
+    return results.map(mapArticleRow);
+  }
+
+  async getArticleBySlug(slug: string, onlyPublished: boolean): Promise<ArticleEntity | null> {
+    const sql = onlyPublished
+      ? 'SELECT * FROM articles WHERE slug = ? AND status = ? LIMIT 1'
+      : 'SELECT * FROM articles WHERE slug = ? LIMIT 1';
+    const stmt = onlyPublished
+      ? this.db.prepare(sql).bind(slug, 'published')
+      : this.db.prepare(sql).bind(slug);
+    const row = await stmt.first<Record<string, unknown>>();
+    return row ? mapArticleRow(row) : null;
+  }
+
+  async createArticle(
+    input: Omit<ArticleEntity, 'id' | 'published_at' | 'updated_at'>
+  ): Promise<ArticleEntity> {
+    const id = `art_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'INSERT INTO articles (id, slug, title, excerpt, content_markdown, category, youtube_video_id, source_channel, source_url, thumbnail_url, linked_day_numbers_json, linked_holy_site_code, is_featured, status, sort_order, published_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        id,
+        input.slug,
+        input.title,
+        input.excerpt,
+        input.content_markdown,
+        input.category,
+        input.youtube_video_id,
+        input.source_channel,
+        input.source_url,
+        input.thumbnail_url,
+        JSON.stringify(input.linked_day_numbers),
+        input.linked_holy_site_code,
+        input.is_featured ? 1 : 0,
+        input.status,
+        input.sort_order,
+        now,
+        now
+      )
+      .run();
+
+    return { ...input, id, published_at: now, updated_at: now };
+  }
+
+  async updateArticle(
+    id: string,
+    patch: Partial<Omit<ArticleEntity, 'id' | 'published_at' | 'updated_at'>>
+  ): Promise<void> {
+    const row = await this.db
+      .prepare('SELECT * FROM articles WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<Record<string, unknown>>();
+    if (!row) return;
+    const current = mapArticleRow(row);
+    const now = new Date().toISOString();
+
+    await this.db
+      .prepare(
+        'UPDATE articles SET slug = ?, title = ?, excerpt = ?, content_markdown = ?, category = ?, youtube_video_id = ?, source_channel = ?, source_url = ?, thumbnail_url = ?, linked_day_numbers_json = ?, linked_holy_site_code = ?, is_featured = ?, status = ?, sort_order = ?, updated_at = ? WHERE id = ?'
+      )
+      .bind(
+        patch.slug ?? current.slug,
+        patch.title ?? current.title,
+        patch.excerpt ?? current.excerpt,
+        patch.content_markdown ?? current.content_markdown,
+        patch.category ?? current.category,
+        patch.youtube_video_id !== undefined ? patch.youtube_video_id : current.youtube_video_id,
+        patch.source_channel !== undefined ? patch.source_channel : current.source_channel,
+        patch.source_url !== undefined ? patch.source_url : current.source_url,
+        patch.thumbnail_url !== undefined ? patch.thumbnail_url : current.thumbnail_url,
+        JSON.stringify(patch.linked_day_numbers ?? current.linked_day_numbers),
+        patch.linked_holy_site_code !== undefined
+          ? patch.linked_holy_site_code
+          : current.linked_holy_site_code,
+        (patch.is_featured ?? current.is_featured) ? 1 : 0,
+        patch.status ?? current.status,
+        patch.sort_order ?? current.sort_order,
+        now,
+        id
+      )
+      .run();
+  }
+
+  async deleteArticle(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM articles WHERE id = ?').bind(id).run();
+  }
+
+  async listFaqs(onlyPublished: boolean): Promise<FaqEntity[]> {
+    const sql = onlyPublished
+      ? 'SELECT * FROM faqs WHERE is_published = 1 ORDER BY sort_order ASC'
+      : 'SELECT * FROM faqs ORDER BY sort_order ASC';
+    const { results } = await this.db.prepare(sql).all<Record<string, unknown>>();
+    return results.map(mapFaqRow);
+  }
+
+  async createFaq(input: Omit<FaqEntity, 'id' | 'updated_at'>): Promise<FaqEntity> {
+    const id = `faq_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'INSERT INTO faqs (id, question, answer, sort_order, is_published, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .bind(id, input.question, input.answer, input.sort_order, input.is_published ? 1 : 0, now)
+      .run();
+    return { ...input, id, updated_at: now };
+  }
+
+  async updateFaq(
+    id: string,
+    patch: Partial<Omit<FaqEntity, 'id' | 'updated_at'>>
+  ): Promise<void> {
+    const row = await this.db
+      .prepare('SELECT * FROM faqs WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<Record<string, unknown>>();
+    if (!row) return;
+    const current = mapFaqRow(row);
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'UPDATE faqs SET question = ?, answer = ?, sort_order = ?, is_published = ?, updated_at = ? WHERE id = ?'
+      )
+      .bind(
+        patch.question ?? current.question,
+        patch.answer ?? current.answer,
+        patch.sort_order ?? current.sort_order,
+        (patch.is_published ?? current.is_published) ? 1 : 0,
+        now,
+        id
+      )
+      .run();
+  }
+
+  async deleteFaq(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM faqs WHERE id = ?').bind(id).run();
+  }
+
+  async listAnnouncements(onlyPublished: boolean): Promise<AnnouncementEntity[]> {
+    const sql = onlyPublished
+      ? 'SELECT * FROM announcements WHERE is_published = 1 ORDER BY is_pinned DESC, created_at DESC'
+      : 'SELECT * FROM announcements ORDER BY is_pinned DESC, created_at DESC';
+    const { results } = await this.db.prepare(sql).all<Record<string, unknown>>();
+    return results.map(mapAnnouncementRow);
+  }
+
+  async createAnnouncement(
+    input: Omit<AnnouncementEntity, 'id' | 'created_at' | 'updated_at'>
+  ): Promise<AnnouncementEntity> {
+    const id = `ann_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'INSERT INTO announcements (id, title, body, severity, is_pinned, is_published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        id,
+        input.title,
+        input.body,
+        input.severity,
+        input.is_pinned ? 1 : 0,
+        input.is_published ? 1 : 0,
+        now,
+        now
+      )
+      .run();
+    return { ...input, id, created_at: now, updated_at: now };
+  }
+
+  async updateAnnouncement(
+    id: string,
+    patch: Partial<Omit<AnnouncementEntity, 'id' | 'created_at' | 'updated_at'>>
+  ): Promise<void> {
+    const row = await this.db
+      .prepare('SELECT * FROM announcements WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<Record<string, unknown>>();
+    if (!row) return;
+    const current = mapAnnouncementRow(row);
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'UPDATE announcements SET title = ?, body = ?, severity = ?, is_pinned = ?, is_published = ?, updated_at = ? WHERE id = ?'
+      )
+      .bind(
+        patch.title ?? current.title,
+        patch.body ?? current.body,
+        patch.severity ?? current.severity,
+        (patch.is_pinned ?? current.is_pinned) ? 1 : 0,
+        (patch.is_published ?? current.is_published) ? 1 : 0,
+        now,
+        id
+      )
+      .run();
+  }
+
+  async deleteAnnouncement(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM announcements WHERE id = ?').bind(id).run();
+  }
+}
+
+export class D1AdminRepository implements AdminRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async countAdminUsers(): Promise<number> {
+    const row = await this.db
+      .prepare('SELECT COUNT(*) as total FROM admin_users')
+      .first<{ total: number }>();
+    return Number(row?.total ?? 0);
+  }
+
+  async findAdminByEmail(email: string): Promise<AdminUserEntity | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM admin_users WHERE lower(email) = lower(?) LIMIT 1')
+      .bind(email.trim())
+      .first<Record<string, unknown>>();
+    return row ? mapAdminRow(row) : null;
+  }
+
+  async findAdminById(id: string): Promise<AdminUserEntity | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM admin_users WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<Record<string, unknown>>();
+    return row ? mapAdminRow(row) : null;
+  }
+
+  async createAdminUser(input: {
+    email: string;
+    full_name: string;
+    password_hash: string;
+    role: string;
+  }): Promise<AdminUserEntity> {
+    const id = `adm_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    const cleanEmail = input.email.trim().toLowerCase();
+
+    await this.db
+      .prepare(
+        'INSERT INTO admin_users (id, email, full_name, password_hash, role, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+      )
+      .bind(id, cleanEmail, input.full_name.trim(), input.password_hash, input.role, now, now)
+      .run();
+
+    return {
+      id,
+      email: cleanEmail,
+      full_name: input.full_name.trim(),
+      password_hash: input.password_hash,
+      role: input.role,
+      is_active: true,
+      created_at: now,
+      updated_at: now,
+    };
+  }
+
+  async appendAuditLog(input: Omit<AuditLogEntity, 'id' | 'created_at'>): Promise<void> {
+    const id = `aud_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'INSERT INTO audit_logs (id, admin_user_id, action, target_type, target_id, metadata_json, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        id,
+        input.admin_user_id,
+        input.action,
+        input.target_type,
+        input.target_id,
+        input.metadata_json,
+        input.ip_address,
+        now
+      )
+      .run();
+  }
+}

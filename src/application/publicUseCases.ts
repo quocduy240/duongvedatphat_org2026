@@ -1,0 +1,432 @@
+import type {
+  AnnouncementEntity,
+  ArticleEntity,
+  DocumentType,
+  FaqEntity,
+  HolySiteEntity,
+  ItineraryDayEntity,
+  RoomPreference,
+  TourEntity,
+} from '../domain/entities';
+import type {
+  BookingRepository,
+  CachePort,
+  ContentRepository,
+  StoragePort,
+  TourRepository,
+  TurnstilePort,
+} from '../domain/repositories';
+import {
+  buildZaloPrefillUrl,
+  calculateBookingFinancials,
+  calculatePhase2DeadlineDate,
+  calculateRemainingSeats,
+  checkPassportValidity6Months,
+  detectAllowedKycDocument,
+  generateBookingCode,
+  isValidVietnamesePhone,
+  normalizeVietnamesePhone,
+} from '../domain/rules';
+
+export const PUBLIC_TOUR_CACHE_KEY = 'cache:v1:public:tour';
+const MAX_KYC_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export interface PublicTourBundle {
+  tour: TourEntity;
+  booked_seats: number;
+  remaining_seats: number;
+  phase2_deadline_date: string;
+  holy_sites: HolySiteEntity[];
+  itinerary_days: ItineraryDayEntity[];
+  announcements: AnnouncementEntity[];
+  faqs: FaqEntity[];
+  articles: Array<Omit<ArticleEntity, 'content_markdown'>>;
+  turnstile_site_key: string;
+}
+
+export class DomainError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: number = 400
+  ) {
+    super(message);
+    this.name = 'DomainError';
+  }
+}
+
+export class PublicUseCases {
+  constructor(
+    private readonly tourRepo: TourRepository,
+    private readonly bookingRepo: BookingRepository,
+    private readonly contentRepo: ContentRepository,
+    private readonly cache: CachePort,
+    private readonly storage: StoragePort,
+    private readonly turnstile: TurnstilePort,
+    private readonly turnstileSiteKey: string
+  ) {}
+
+  async getPublicTourBundle(): Promise<PublicTourBundle> {
+    const cached = await this.cache.getJson<PublicTourBundle>(PUBLIC_TOUR_CACHE_KEY);
+    if (cached) return cached;
+
+    const tour = await this.tourRepo.getPrimaryTour();
+    if (!tour) {
+      throw new DomainError('Chưa khởi tạo dữ liệu tour hành hương.', 404);
+    }
+
+    const [seatUsage, holySites, itineraryDays, announcements, faqs, articles] =
+      await Promise.all([
+        this.bookingRepo.getSeatUsageByTour(tour.id),
+        this.tourRepo.getHolySites(tour.id),
+        this.tourRepo.getItineraryDays(tour.id),
+        this.contentRepo.listAnnouncements(true),
+        this.contentRepo.listFaqs(true),
+        this.contentRepo.listArticles(true),
+      ]);
+
+    const { bookedSeats, remainingSeats } = calculateRemainingSeats(tour.max_seats, seatUsage);
+    const phase2Deadline = calculatePhase2DeadlineDate(
+      tour.departure_date,
+      tour.phase2_deadline_days_before
+    );
+
+    const bundle: PublicTourBundle = {
+      tour,
+      booked_seats: bookedSeats,
+      remaining_seats: remainingSeats,
+      phase2_deadline_date: phase2Deadline,
+      holy_sites: holySites,
+      itinerary_days: itineraryDays,
+      announcements,
+      faqs,
+      articles: articles.map(({ content_markdown: _omitted, ...summary }) => summary),
+      turnstile_site_key: this.turnstileSiteKey,
+    };
+
+    await this.cache.putJson(PUBLIC_TOUR_CACHE_KEY, bundle, 60);
+    return bundle;
+  }
+
+  async listArticles(filters?: { category?: string; site?: string }): Promise<ArticleEntity[]> {
+    const all = await this.contentRepo.listArticles(true);
+    return all.filter((article) => {
+      if (filters?.category && article.category !== filters.category) return false;
+      if (filters?.site && article.linked_holy_site_code !== filters.site) return false;
+      return true;
+    });
+  }
+
+  async getArticleBySlug(slug: string): Promise<ArticleEntity> {
+    const cleanSlug = slug.trim();
+    if (!cleanSlug || cleanSlug.length > 160) {
+      throw new DomainError('Đường dẫn bài viết không hợp lệ.', 400);
+    }
+    const article = await this.contentRepo.getArticleBySlug(cleanSlug, true);
+    if (!article) {
+      throw new DomainError('Không tìm thấy bài viết cẩm nang.', 404);
+    }
+    return article;
+  }
+
+  async createBooking(
+    input: {
+      contact_name: string;
+      contact_phone: string;
+      contact_email?: string;
+      pilgrim_count: number;
+      room_preference?: string;
+      passport_status_note?: string;
+      special_note?: string;
+      turnstile_token: string;
+      pilgrims?: Array<{
+        full_name: string;
+        dharma_name?: string;
+        passport_expiry?: string;
+        health_note?: string;
+      }>;
+    },
+    remoteIp: string | null
+  ) {
+    const rlKey = `booking:${remoteIp ?? 'unknown'}`;
+    const rl = await this.cache.checkRateLimit(rlKey, 5, 600);
+    if (!rl.allowed) {
+      throw new DomainError(
+        'Bạn vừa gửi nhiều yêu cầu liên tiếp. Vui lòng thử lại sau ít phút hoặc gọi trực tiếp cho Tịnh Thanh.',
+        429
+      );
+    }
+
+    const turnstileOk = await this.turnstile.verifyToken(input.turnstile_token, remoteIp);
+    if (!turnstileOk) {
+      throw new DomainError(
+        'Xác thực chống spam (Turnstile) chưa hợp lệ. Vui lòng xác nhận lại và thử gửi.',
+        400
+      );
+    }
+
+    const contactName = (input.contact_name ?? '').trim();
+    const contactPhone = (input.contact_phone ?? '').trim();
+    if (contactName.length < 2 || contactName.length > 120) {
+      throw new DomainError('Vui lòng nhập họ tên hoặc pháp danh hợp lệ (2–120 ký tự).', 400);
+    }
+    if (!isValidVietnamesePhone(contactPhone)) {
+      throw new DomainError('Số điện thoại / Zalo chưa đúng định dạng Việt Nam.', 400);
+    }
+
+    const pilgrimCount = Math.floor(Number(input.pilgrim_count));
+    if (!Number.isSafeInteger(pilgrimCount) || pilgrimCount < 1 || pilgrimCount > 15) {
+      throw new DomainError('Số lượng đồng đạo đăng ký phải từ 1 đến 15 người mỗi phiếu.', 400);
+    }
+
+    const tour = await this.tourRepo.getPrimaryTour();
+    if (!tour || tour.status !== 'open') {
+      throw new DomainError('Đoàn hành hương hiện đã tạm đóng nhận đăng ký mới.', 409);
+    }
+
+    const seatUsage = await this.bookingRepo.getSeatUsageByTour(tour.id);
+    const { remainingSeats } = calculateRemainingSeats(tour.max_seats, seatUsage);
+    if (pilgrimCount > remainingSeats) {
+      throw new DomainError(
+        remainingSeats > 0
+          ? `Đoàn hiện chỉ còn ${remainingSeats} ghế trống. Vui lòng liên hệ Tịnh Thanh để được hỗ trợ.`
+          : 'Đoàn đã đủ số lượng đồng đạo đăng ký. Vui lòng liên hệ Tịnh Thanh để vào danh sách chờ.',
+        409
+      );
+    }
+
+    const normalizedPhone = normalizeVietnamesePhone(contactPhone);
+    const roomPreference: RoomPreference =
+      input.room_preference === 'single' ? 'single' : 'shared';
+
+    const financials = calculateBookingFinancials({
+      pilgrimCount,
+      pricePerPersonVnd: tour.price_vnd,
+      depositPhase1PerPersonVnd: tour.deposit_phase1_vnd,
+      depositPhase2PerPersonVnd: tour.deposit_phase2_vnd,
+      paidAmountVnd: 0,
+    });
+
+    // Generate unique DP26-XXXX code (retry up to 5 times against collision)
+    let bookingCode = generateBookingCode('DP26');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existing = await this.bookingRepo.findBookingByCode(bookingCode);
+      if (!existing) break;
+      bookingCode = generateBookingCode('DP26');
+    }
+
+    const pilgrimsInput =
+      Array.isArray(input.pilgrims) && input.pilgrims.length > 0
+        ? input.pilgrims.slice(0, pilgrimCount).map((p, idx) => ({
+            full_name: (p.full_name || '').trim() || `${contactName} (Thành viên ${idx + 1})`,
+            dharma_name: p.dharma_name?.trim() || null,
+            phone: idx === 0 ? contactPhone : null,
+            passport_expiry: p.passport_expiry?.trim() || null,
+            health_note: p.health_note?.trim() || null,
+          }))
+        : Array.from({ length: pilgrimCount }, (_, idx) => ({
+            full_name: idx === 0 ? contactName : `${contactName} (Người đi cùng ${idx})`,
+            phone: idx === 0 ? contactPhone : null,
+            health_note: idx === 0 && input.special_note ? input.special_note.trim() : null,
+          }));
+
+    const booking = await this.bookingRepo.createBookingWithPilgrims({
+      tour_id: tour.id,
+      booking_code: bookingCode,
+      contact_name: contactName,
+      contact_phone: contactPhone,
+      normalized_phone: normalizedPhone,
+      contact_email: input.contact_email?.trim() || null,
+      pilgrim_count: pilgrimCount,
+      room_preference: roomPreference,
+      passport_status_note: (input.passport_status_note ?? '').trim().slice(0, 300),
+      special_note: (input.special_note ?? '').trim().slice(0, 1000),
+      total_amount_vnd: financials.totalAmountVnd,
+      pilgrims: pilgrimsInput,
+    });
+
+    await this.cache.delete(PUBLIC_TOUR_CACHE_KEY);
+
+    const { zaloUrl, prefillMessage } = buildZaloPrefillUrl({
+      coordinatorPhoneRaw: tour.coordinator_phone,
+      bookingCode: booking.booking_code,
+      contactName: booking.contact_name,
+      pilgrimCount: booking.pilgrim_count,
+    });
+
+    const phase2Deadline = calculatePhase2DeadlineDate(
+      tour.departure_date,
+      tour.phase2_deadline_days_before
+    );
+
+    return {
+      booking_code: booking.booking_code,
+      contact_name: booking.contact_name,
+      contact_phone: booking.contact_phone,
+      pilgrim_count: booking.pilgrim_count,
+      room_preference: booking.room_preference,
+      booking_status: booking.booking_status,
+      payment_status: booking.payment_status,
+      total_amount_vnd: financials.totalAmountVnd,
+      phase1_required_vnd: financials.phase1RequiredVnd,
+      phase2_required_vnd: financials.phase2RequiredVnd,
+      phase2_deadline_date: phase2Deadline,
+      zalo_prefill_url: zaloUrl,
+      zalo_prefill_message: prefillMessage,
+      coordinator_name: tour.coordinator_name,
+      coordinator_phone: tour.coordinator_phone,
+      created_at: booking.created_at,
+    };
+  }
+
+  async lookupBooking(code: string, phone: string, remoteIp: string | null) {
+    const rl = await this.cache.checkRateLimit(`lookup:${remoteIp ?? 'unknown'}`, 15, 300);
+    if (!rl.allowed) {
+      throw new DomainError('Bạn đã tra cứu quá nhiều lần. Vui lòng đợi vài phút.', 429);
+    }
+
+    const cleanCode = code.trim().toUpperCase();
+    const normalizedPhone = normalizeVietnamesePhone(phone.trim());
+    if (!/^DP26-[A-Z0-9]{4}$/.test(cleanCode) || !isValidVietnamesePhone(normalizedPhone)) {
+      throw new DomainError(
+        'Vui lòng nhập đúng Mã giữ chỗ (ví dụ: DP26-ABCD) và Số điện thoại đã đăng ký.',
+        400
+      );
+    }
+
+    const [details, tour] = await Promise.all([
+      this.bookingRepo.findBookingByCodeAndPhone(cleanCode, normalizedPhone),
+      this.tourRepo.getPrimaryTour(),
+    ]);
+
+    if (!details || !tour) {
+      throw new DomainError(
+        'Không tìm thấy hồ sơ khớp với mã giữ chỗ và số điện thoại này. Vui lòng kiểm tra lại.',
+        404
+      );
+    }
+
+    const financials = calculateBookingFinancials({
+      pilgrimCount: details.booking.pilgrim_count,
+      pricePerPersonVnd: tour.price_vnd,
+      depositPhase1PerPersonVnd: tour.deposit_phase1_vnd,
+      depositPhase2PerPersonVnd: tour.deposit_phase2_vnd,
+      paidAmountVnd: details.booking.paid_amount_vnd,
+    });
+
+    const phase2Deadline = calculatePhase2DeadlineDate(
+      tour.departure_date,
+      tour.phase2_deadline_days_before
+    );
+
+    const { zaloUrl, prefillMessage } = buildZaloPrefillUrl({
+      coordinatorPhoneRaw: tour.coordinator_phone,
+      bookingCode: details.booking.booking_code,
+      contactName: details.booking.contact_name,
+      pilgrimCount: details.booking.pilgrim_count,
+    });
+
+    return {
+      booking: {
+        booking_code: details.booking.booking_code,
+        contact_name: details.booking.contact_name,
+        contact_phone: details.booking.contact_phone,
+        pilgrim_count: details.booking.pilgrim_count,
+        room_preference: details.booking.room_preference,
+        booking_status: details.booking.booking_status,
+        payment_status: financials.paymentStatus,
+        total_amount_vnd: financials.totalAmountVnd,
+        paid_amount_vnd: financials.paidAmountVnd,
+        remaining_amount_vnd: financials.remainingAmountVnd,
+        phase1_required_vnd: financials.phase1RequiredVnd,
+        phase2_required_vnd: financials.phase2RequiredVnd,
+        phase2_deadline_date: phase2Deadline,
+        created_at: details.booking.created_at,
+      },
+      pilgrims: details.pilgrims.map((p) => ({
+        id: p.id,
+        full_name: p.full_name,
+        dharma_name: p.dharma_name,
+        passport_expiry: p.passport_expiry,
+        passport_validity: checkPassportValidity6Months(p.passport_expiry, tour.departure_date),
+        india_visa_status: p.india_visa_status,
+        nepal_visa_status: p.nepal_visa_status,
+      })),
+      payments: details.payments.map((pay) => ({
+        id: pay.id,
+        phase: pay.phase,
+        amount_vnd: pay.amount_vnd,
+        method: pay.method,
+        paid_at: pay.paid_at,
+      })),
+      documents: details.documents.map((doc) => ({
+        id: doc.id,
+        doc_type: doc.doc_type,
+        original_filename: doc.original_filename,
+        size_bytes: doc.size_bytes,
+        uploaded_at: doc.uploaded_at,
+      })),
+      zalo_prefill_url: zaloUrl,
+      zalo_prefill_message: prefillMessage,
+    };
+  }
+
+  async uploadBookingDocument(params: {
+    bookingCode: string;
+    phone: string;
+    docType: string;
+    file: File;
+    remoteIp: string | null;
+  }) {
+    const rl = await this.cache.checkRateLimit(`upload:${params.remoteIp ?? 'unknown'}`, 10, 600);
+    if (!rl.allowed) {
+      throw new DomainError('Bạn đã tải nhiều hồ sơ liên tiếp. Vui lòng thử lại sau ít phút.', 429);
+    }
+
+    const cleanCode = params.bookingCode.trim().toUpperCase();
+    const normalizedPhone = normalizeVietnamesePhone(params.phone.trim());
+    const details = await this.bookingRepo.findBookingByCodeAndPhone(cleanCode, normalizedPhone);
+    if (!details) {
+      throw new DomainError(
+        'Mã giữ chỗ hoặc số điện thoại không khớp. Không thể tải hồ sơ.',
+        403
+      );
+    }
+
+    const validTypes: DocumentType[] = ['passport', 'portrait_4x6', 'other'];
+    const docType: DocumentType = validTypes.includes(params.docType as DocumentType)
+      ? (params.docType as DocumentType)
+      : 'other';
+
+    if (params.file.size <= 0 || params.file.size > MAX_KYC_BYTES) {
+      throw new DomainError('Kích thước tệp hồ sơ phải nhỏ hơn hoặc bằng 5 MB.', 400);
+    }
+
+    const arrayBuffer = await params.file.arrayBuffer();
+    const detected = detectAllowedKycDocument(new Uint8Array(arrayBuffer), params.file.type);
+    if (!detected) {
+      throw new DomainError('Chỉ chấp nhận ảnh JPEG, PNG hoặc tệp PDF hợp lệ.', 400);
+    }
+
+    const r2Key = `kyc/${details.booking.id}/${crypto.randomUUID()}.${detected.ext}`;
+    await this.storage.putObject(r2Key, arrayBuffer, detected.mime);
+
+    const safeFilename = params.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
+    const saved = await this.bookingRepo.createPilgrimDocument({
+      booking_id: details.booking.id,
+      pilgrim_id: details.pilgrims[0]?.id ?? null,
+      doc_type: docType,
+      r2_key: r2Key,
+      original_filename: safeFilename || `document.${detected.ext}`,
+      mime_type: detected.mime,
+      size_bytes: params.file.size,
+    });
+
+    return {
+      id: saved.id,
+      doc_type: saved.doc_type,
+      original_filename: saved.original_filename,
+      size_bytes: saved.size_bytes,
+      uploaded_at: saved.uploaded_at,
+    };
+  }
+}

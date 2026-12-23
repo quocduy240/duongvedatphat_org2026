@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "duongvedatphatorg",
+  "name": "duongvedatphatorg2026",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -11,20 +11,20 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "duongvedatphatorg-db",
-      "database_id": "280d7da9-9677-40ea-b3d8-5a345e728049"
+      "database_name": "duongvedatphatorg2026-db",
+      "database_id": "cfa12710-9bcb-43c7-b0ce-5a4599e98138"
     }
   ],
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "f094c3b4267642deb5ddfc77f6511e01"
+      "id": "260eeac53e5f4fd98b53c289b197bd7f"
     }
   ],
   "r2_buckets": [
     {
       "binding": "R2",
-      "bucket_name": "duongvedatphatorg-r2"
+      "bucket_name": "duongvedatphatorg2026-r2"
     }
   ]
 }

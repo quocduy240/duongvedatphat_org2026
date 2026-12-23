@@ -1,5 +1,5 @@
 {
-  "name": "duongvedatphatorg",
+  "name": "duongvedatphatorg2026",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:init": "wrangler d1 execute duongvedatphatorg-db --remote --file=./schema.sql",
+    "db:init": "wrangler d1 execute duongvedatphatorg2026-db --remote --file=./schema.sql",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },

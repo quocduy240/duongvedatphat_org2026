@@ -22,4 +22,17 @@ export class R2StorageAdapter implements StoragePort {
       etag: obj.httpEtag,
     };
   }
+
+  async getObjectBytes(key: string): Promise<{
+    bytes: Uint8Array;
+    contentType: string;
+  } | null> {
+    const obj = await this.bucket.get(key);
+    if (!obj) return null;
+    const buffer = await obj.arrayBuffer();
+    return {
+      bytes: new Uint8Array(buffer),
+      contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream',
+    };
+  }
 }

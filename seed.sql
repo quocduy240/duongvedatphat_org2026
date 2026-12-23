@@ -346,3 +346,43 @@ INSERT OR REPLACE INTO announcements (
   '2026-04-01T09:00:00Z',
   '2026-04-01T09:00:00Z'
 );
+
+INSERT OR IGNORE INTO admin_users (
+  id, email, full_name, password_hash, role, must_change_password, email_verified, is_active, created_at, updated_at
+) VALUES
+(
+  'adm-super-quocduy',
+  'quocduy240@gmail.com',
+  'SuperAdmin Quốc Duy',
+  '',
+  'super_admin',
+  1,
+  0,
+  1,
+  '2026-04-01T09:00:00Z',
+  '2026-04-01T09:00:00Z'
+),
+(
+  'adm-super-thanhthat',
+  'thanhthatthanhphat@gmail.com',
+  'SuperAdmin Thành Thật Thành Phật',
+  '',
+  'super_admin',
+  1,
+  0,
+  1,
+  '2026-04-01T09:00:00Z',
+  '2026-04-01T09:00:00Z'
+),
+(
+  'adm-thanhcusi',
+  'nguyenthanh770353@gmail.com',
+  'Thanh Cư Sĩ (Tịnh Thanh)',
+  '',
+  'admin',
+  1,
+  0,
+  1,
+  '2026-04-01T09:00:00Z',
+  '2026-04-01T09:00:00Z'
+);

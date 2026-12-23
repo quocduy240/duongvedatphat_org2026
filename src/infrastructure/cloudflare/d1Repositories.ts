@@ -1,4 +1,6 @@
 import type {
+  AdminOtpEntity,
+  AdminRole,
   AdminUserEntity,
   AnnouncementEntity,
   ArticleCategory,
@@ -13,10 +15,13 @@ import type {
   ItineraryEventItem,
   PaymentEntity,
   PaymentStatus,
+  PaymentWebhookEventEntity,
+  PaymentWebhookProcessStatus,
   PilgrimDocumentEntity,
   PilgrimEntity,
   RoomPreference,
   TourEntity,
+  VisaPackPilgrimRecord,
   VisaStatus,
 } from '../../domain/entities';
 import type {
@@ -25,6 +30,7 @@ import type {
   BookingWithDetails,
   ContentRepository,
   CreateBookingInput,
+  PaymentWebhookRepository,
   TourRepository,
 } from '../../domain/repositories';
 
@@ -228,11 +234,40 @@ function mapAdminRow(row: Record<string, unknown>): AdminUserEntity {
     id: String(row.id),
     email: String(row.email),
     full_name: String(row.full_name),
-    password_hash: String(row.password_hash),
-    role: String(row.role ?? 'admin'),
+    password_hash: String(row.password_hash ?? ''),
+    role: (row.role === 'super_admin' ? 'super_admin' : 'admin') as AdminRole,
+    must_change_password: Number(row.must_change_password ?? 1) === 1,
+    email_verified: Number(row.email_verified ?? 0) === 1,
     is_active: Number(row.is_active ?? 1) === 1,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+  };
+}
+
+function mapAdminOtpRow(row: Record<string, unknown>): AdminOtpEntity {
+  return {
+    id: String(row.id),
+    admin_user_id: String(row.admin_user_id),
+    email: String(row.email),
+    code_hash: String(row.code_hash),
+    purpose: String(row.purpose),
+    expires_at: String(row.expires_at),
+    attempts: Number(row.attempts ?? 0),
+    consumed_at: row.consumed_at ? String(row.consumed_at) : null,
+    created_at: String(row.created_at),
+  };
+}
+
+function mapAuditLogRow(row: Record<string, unknown>): AuditLogEntity {
+  return {
+    id: String(row.id),
+    admin_user_id: row.admin_user_id ? String(row.admin_user_id) : null,
+    action: String(row.action),
+    target_type: String(row.target_type),
+    target_id: String(row.target_id),
+    metadata_json: String(row.metadata_json ?? '{}'),
+    ip_address: row.ip_address ? String(row.ip_address) : null,
+    created_at: String(row.created_at),
   };
 }
 
@@ -538,7 +573,7 @@ export class D1BookingRepository implements BookingRepository {
     amount_vnd: number;
     method: string;
     reference_note: string;
-    recorded_by_admin_id: string;
+    recorded_by_admin_id: string | null;
     paid_at: string;
     next_paid_amount_vnd: number;
     next_payment_status: PaymentStatus;
@@ -680,6 +715,82 @@ export class D1BookingRepository implements BookingRepository {
       .bind(documentId)
       .first<Record<string, unknown>>();
     return row ? mapDocumentRow(row) : null;
+  }
+
+  async listPilgrimsWithDocumentsBatch(
+    tourId: string,
+    offset: number,
+    limit: number
+  ): Promise<{ totalPilgrims: number; items: VisaPackPilgrimRecord[] }> {
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const safeLimit = Math.max(1, Math.min(25, Math.floor(limit)));
+
+    const countRow = await this.db
+      .prepare(
+        'SELECT COUNT(*) as total FROM pilgrims p INNER JOIN bookings b ON p.booking_id = b.id WHERE b.tour_id = ? AND b.booking_status != ?'
+      )
+      .bind(tourId, 'cancelled')
+      .first<Record<string, unknown>>();
+    const totalPilgrims = Number(countRow?.total ?? 0);
+
+    if (totalPilgrims === 0 || safeOffset >= totalPilgrims) {
+      return { totalPilgrims, items: [] };
+    }
+
+    const { results: pilgrimRows } = await this.db
+      .prepare(
+        'SELECT p.* FROM pilgrims p INNER JOIN bookings b ON p.booking_id = b.id WHERE b.tour_id = ? AND b.booking_status != ? ORDER BY b.created_at ASC, p.created_at ASC LIMIT ? OFFSET ?'
+      )
+      .bind(tourId, 'cancelled', safeLimit, safeOffset)
+      .all<Record<string, unknown>>();
+
+    const pilgrims = pilgrimRows.map(mapPilgrimRow);
+    const bookingIds = Array.from(new Set(pilgrims.map((p) => p.booking_id)));
+
+    if (bookingIds.length === 0) {
+      return { totalPilgrims, items: [] };
+    }
+
+    const placeholders = bookingIds.map(() => '?').join(', ');
+    const [bookingsRes, docsRes] = await Promise.all([
+      this.db
+        .prepare(`SELECT * FROM bookings WHERE id IN (${placeholders})`)
+        .bind(...bookingIds)
+        .all<Record<string, unknown>>(),
+      this.db
+        .prepare(
+          `SELECT * FROM pilgrim_documents WHERE booking_id IN (${placeholders}) ORDER BY uploaded_at DESC`
+        )
+        .bind(...bookingIds)
+        .all<Record<string, unknown>>(),
+    ]);
+
+    const bookingMap = new Map<string, BookingEntity>();
+    for (const row of bookingsRes.results) {
+      const booking = mapBookingRow(row);
+      bookingMap.set(booking.id, booking);
+    }
+
+    const docsByBooking = new Map<string, PilgrimDocumentEntity[]>();
+    for (const row of docsRes.results) {
+      const doc = mapDocumentRow(row);
+      const list = docsByBooking.get(doc.booking_id) ?? [];
+      list.push(doc);
+      docsByBooking.set(doc.booking_id, list);
+    }
+
+    const items: VisaPackPilgrimRecord[] = [];
+    for (const pilgrim of pilgrims) {
+      const booking = bookingMap.get(pilgrim.booking_id);
+      if (!booking) continue;
+      items.push({
+        booking,
+        pilgrim,
+        documents: docsByBooking.get(booking.id) ?? [],
+      });
+    }
+
+    return { totalPilgrims, items };
   }
 }
 
@@ -905,6 +1016,13 @@ export class D1AdminRepository implements AdminRepository {
     return Number(row?.total ?? 0);
   }
 
+  async listAdminUsers(): Promise<AdminUserEntity[]> {
+    const { results } = await this.db
+      .prepare('SELECT * FROM admin_users ORDER BY role DESC, created_at ASC')
+      .all<Record<string, unknown>>();
+    return results.map(mapAdminRow);
+  }
+
   async findAdminByEmail(email: string): Promise<AdminUserEntity | null> {
     const row = await this.db
       .prepare('SELECT * FROM admin_users WHERE lower(email) = lower(?) LIMIT 1')
@@ -925,17 +1043,31 @@ export class D1AdminRepository implements AdminRepository {
     email: string;
     full_name: string;
     password_hash: string;
-    role: string;
+    role: AdminRole;
+    must_change_password?: boolean;
+    email_verified?: boolean;
   }): Promise<AdminUserEntity> {
     const id = `adm_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const cleanEmail = input.email.trim().toLowerCase();
+    const mustChange = input.must_change_password !== false;
+    const emailVerified = Boolean(input.email_verified);
 
     await this.db
       .prepare(
-        'INSERT INTO admin_users (id, email, full_name, password_hash, role, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+        'INSERT INTO admin_users (id, email, full_name, password_hash, role, must_change_password, email_verified, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)'
       )
-      .bind(id, cleanEmail, input.full_name.trim(), input.password_hash, input.role, now, now)
+      .bind(
+        id,
+        cleanEmail,
+        input.full_name.trim(),
+        input.password_hash,
+        input.role,
+        mustChange ? 1 : 0,
+        emailVerified ? 1 : 0,
+        now,
+        now
+      )
       .run();
 
     return {
@@ -944,10 +1076,96 @@ export class D1AdminRepository implements AdminRepository {
       full_name: input.full_name.trim(),
       password_hash: input.password_hash,
       role: input.role,
+      must_change_password: mustChange,
+      email_verified: emailVerified,
       is_active: true,
       created_at: now,
       updated_at: now,
     };
+  }
+
+  async completeFirstLoginCredentials(input: {
+    admin_user_id: string;
+    password_hash: string;
+  }): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'UPDATE admin_users SET password_hash = ?, must_change_password = 0, email_verified = 1, updated_at = ? WHERE id = ?'
+      )
+      .bind(input.password_hash, now, input.admin_user_id)
+      .run();
+  }
+
+  async markMustChangePassword(adminUserId: string, mustChange: boolean): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare('UPDATE admin_users SET must_change_password = ?, updated_at = ? WHERE id = ?')
+      .bind(mustChange ? 1 : 0, now, adminUserId)
+      .run();
+  }
+
+  async createAdminOtp(input: {
+    admin_user_id: string;
+    email: string;
+    code_hash: string;
+    purpose: string;
+    expires_at: string;
+  }): Promise<AdminOtpEntity> {
+    const id = `otp_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'INSERT INTO admin_otp_codes (id, admin_user_id, email, code_hash, purpose, expires_at, attempts, consumed_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?)'
+      )
+      .bind(id, input.admin_user_id, input.email, input.code_hash, input.purpose, input.expires_at, now)
+      .run();
+
+    return {
+      id,
+      admin_user_id: input.admin_user_id,
+      email: input.email,
+      code_hash: input.code_hash,
+      purpose: input.purpose,
+      expires_at: input.expires_at,
+      attempts: 0,
+      consumed_at: null,
+      created_at: now,
+    };
+  }
+
+  async findLatestActiveOtp(adminUserId: string, purpose: string): Promise<AdminOtpEntity | null> {
+    const row = await this.db
+      .prepare(
+        'SELECT * FROM admin_otp_codes WHERE admin_user_id = ? AND purpose = ? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1'
+      )
+      .bind(adminUserId, purpose)
+      .first<Record<string, unknown>>();
+    return row ? mapAdminOtpRow(row) : null;
+  }
+
+  async incrementOtpAttempts(otpId: string): Promise<void> {
+    await this.db
+      .prepare('UPDATE admin_otp_codes SET attempts = attempts + 1 WHERE id = ?')
+      .bind(otpId)
+      .run();
+  }
+
+  async consumeOtp(otpId: string): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare('UPDATE admin_otp_codes SET consumed_at = ? WHERE id = ?')
+      .bind(now, otpId)
+      .run();
+  }
+
+  async listRecentAuditLogs(limit: number): Promise<AuditLogEntity[]> {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const { results } = await this.db
+      .prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ?')
+      .bind(safeLimit)
+      .all<Record<string, unknown>>();
+    return results.map(mapAuditLogRow);
   }
 
   async appendAuditLog(input: Omit<AuditLogEntity, 'id' | 'created_at'>): Promise<void> {
@@ -968,5 +1186,116 @@ export class D1AdminRepository implements AdminRepository {
         now
       )
       .run();
+  }
+}
+
+function mapPaymentWebhookRow(row: Record<string, unknown>): PaymentWebhookEventEntity {
+  return {
+    id: String(row.id),
+    provider: String(row.provider),
+    external_tx_id: String(row.external_tx_id),
+    booking_code: row.booking_code ? String(row.booking_code) : null,
+    amount_vnd: Number(row.amount_vnd ?? 0),
+    raw_payload_json: String(row.raw_payload_json ?? '{}'),
+    process_status: String(row.process_status ?? 'received') as PaymentWebhookProcessStatus,
+    received_at: String(row.received_at),
+  };
+}
+
+export class D1PaymentWebhookRepository implements PaymentWebhookRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async insertIdempotentEvent(input: {
+    provider: string;
+    external_tx_id: string;
+    booking_code: string | null;
+    amount_vnd: number;
+    raw_payload_json: string;
+    process_status: PaymentWebhookProcessStatus;
+  }): Promise<{ inserted: boolean; event: PaymentWebhookEventEntity }> {
+    const id = `whk_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+
+    const result = await this.db
+      .prepare(
+        'INSERT OR IGNORE INTO payment_webhook_events (id, provider, external_tx_id, booking_code, amount_vnd, raw_payload_json, process_status, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        id,
+        input.provider,
+        input.external_tx_id,
+        input.booking_code,
+        input.amount_vnd,
+        input.raw_payload_json,
+        input.process_status,
+        now
+      )
+      .run();
+
+    const changes = Number(result.meta?.changes ?? 0);
+    if (changes > 0) {
+      return {
+        inserted: true,
+        event: {
+          id,
+          provider: input.provider,
+          external_tx_id: input.external_tx_id,
+          booking_code: input.booking_code,
+          amount_vnd: input.amount_vnd,
+          raw_payload_json: input.raw_payload_json,
+          process_status: input.process_status,
+          received_at: now,
+        },
+      };
+    }
+
+    const existing = await this.db
+      .prepare('SELECT * FROM payment_webhook_events WHERE external_tx_id = ? LIMIT 1')
+      .bind(input.external_tx_id)
+      .first<Record<string, unknown>>();
+
+    return {
+      inserted: false,
+      event: existing
+        ? mapPaymentWebhookRow(existing)
+        : {
+            id,
+            provider: input.provider,
+            external_tx_id: input.external_tx_id,
+            booking_code: input.booking_code,
+            amount_vnd: input.amount_vnd,
+            raw_payload_json: input.raw_payload_json,
+            process_status: 'ignored_duplicate',
+            received_at: now,
+          },
+    };
+  }
+
+  async updateEventProcessStatus(
+    eventId: string,
+    processStatus: PaymentWebhookProcessStatus,
+    bookingCode?: string | null
+  ): Promise<void> {
+    if (bookingCode !== undefined) {
+      await this.db
+        .prepare('UPDATE payment_webhook_events SET process_status = ?, booking_code = ? WHERE id = ?')
+        .bind(processStatus, bookingCode, eventId)
+        .run();
+      return;
+    }
+
+    await this.db
+      .prepare('UPDATE payment_webhook_events SET process_status = ? WHERE id = ?')
+      .bind(processStatus, eventId)
+      .run();
+  }
+
+  async listRecentEvents(limit: number): Promise<PaymentWebhookEventEntity[]> {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const { results } = await this.db
+      .prepare('SELECT * FROM payment_webhook_events ORDER BY received_at DESC LIMIT ?')
+      .bind(safeLimit)
+      .all<Record<string, unknown>>();
+    return results.map(mapPaymentWebhookRow);
   }
 }

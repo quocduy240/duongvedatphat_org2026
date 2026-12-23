@@ -173,15 +173,31 @@ export interface AnnouncementEntity {
   updated_at: string;
 }
 
+export type AdminRole = 'super_admin' | 'admin';
+
 export interface AdminUserEntity {
   id: string;
   email: string;
   full_name: string;
   password_hash: string;
-  role: string;
+  role: AdminRole;
+  must_change_password: boolean;
+  email_verified: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminOtpEntity {
+  id: string;
+  admin_user_id: string;
+  email: string;
+  code_hash: string;
+  purpose: string;
+  expires_at: string;
+  attempts: number;
+  consumed_at: string | null;
+  created_at: string;
 }
 
 export interface AuditLogEntity {
@@ -207,4 +223,47 @@ export interface DashboardSummary {
   collected_phase1_vnd: number;
   collected_phase2_vnd: number;
   passport_warnings_count: number;
+}
+
+export type PaymentWebhookProcessStatus =
+  | 'received'
+  | 'matched'
+  | 'manual_review'
+  | 'ignored_duplicate'
+  | 'invalid_amount';
+
+export interface PaymentWebhookEventEntity {
+  id: string;
+  provider: string;
+  external_tx_id: string;
+  booking_code: string | null;
+  amount_vnd: number;
+  raw_payload_json: string;
+  process_status: PaymentWebhookProcessStatus;
+  received_at: string;
+}
+
+export interface VietQrConfig {
+  bankCode: string;
+  accountNo: string;
+  accountName: string;
+}
+
+export interface VietQrResult {
+  bookingCode: string;
+  phase: 1 | 2;
+  amountVnd: number;
+  addInfo: string;
+  bankCode: string;
+  accountNo: string;
+  accountName: string;
+  qrImageUrl: string;
+  emvQrPayload: string;
+  isBankConfigured: boolean;
+}
+
+export interface VisaPackPilgrimRecord {
+  booking: BookingEntity;
+  pilgrim: PilgrimEntity;
+  documents: PilgrimDocumentEntity[];
 }

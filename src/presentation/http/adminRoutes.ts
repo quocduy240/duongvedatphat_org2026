@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { AdminUseCases } from '../../application/adminUseCases';
+import {
+  GenerateVietQrUseCase,
+  HandlePaymentWebhookUseCase,
+} from '../../application/paymentUseCases';
 import { DomainError } from '../../application/publicUseCases';
+import { BuildVisaPackUseCase } from '../../application/visaPackUseCases';
 import {
   ADMIN_COOKIE_NAME,
   buildAdminSessionCookie,
@@ -25,7 +30,15 @@ function isHttpsRequest(request: Request): boolean {
   return request.headers.get('X-Forwarded-Proto') === 'https';
 }
 
-export function createAdminRoutes(buildUseCases: (env: WorkerAppEnv['Bindings']) => AdminUseCases) {
+export interface AdminRouteFactories {
+  buildAdminUseCases: (env: WorkerAppEnv['Bindings']) => AdminUseCases;
+  buildVietQrUseCase: (env: WorkerAppEnv['Bindings']) => GenerateVietQrUseCase;
+  buildPaymentWebhookUseCase: (env: WorkerAppEnv['Bindings']) => HandlePaymentWebhookUseCase;
+  buildVisaPackUseCase: (env: WorkerAppEnv['Bindings']) => BuildVisaPackUseCase;
+}
+
+export function createAdminRoutes(factories: AdminRouteFactories) {
+  const { buildAdminUseCases: buildUseCases } = factories;
   const app = new Hono<WorkerAppEnv>();
 
   // Enforce same-origin CSRF check on all cookie-based admin mutations
@@ -86,8 +99,53 @@ export function createAdminRoutes(buildUseCases: (env: WorkerAppEnv['Bindings'])
       { email: body.email ?? '', password: body.password ?? '' },
       getClientIp(c.req.raw)
     );
+
+    if (result.requires_first_login_verification) {
+      return c.json({
+        success: true,
+        data: {
+          requires_first_login_verification: true,
+          challenge_token: result.challenge_token,
+          email_masked: result.email_masked,
+          expires_in_minutes: result.expires_in_minutes,
+        },
+      });
+    }
+
+    c.header('Set-Cookie', buildAdminSessionCookie(result.token, isHttpsRequest(c.req.raw)));
+    return c.json({
+      success: true,
+      data: {
+        requires_first_login_verification: false,
+        admin: result.admin,
+      },
+    });
+  });
+
+  app.post('/auth/complete-first-login', async (c) => {
+    const uc = buildUseCases(c.env);
+    const body = (await c.req.json()) as {
+      challenge_token?: string;
+      otp_code?: string;
+      new_password?: string;
+    };
+    const result = await uc.completeFirstLogin(
+      {
+        challenge_token: body.challenge_token ?? '',
+        otp_code: body.otp_code ?? '',
+        new_password: body.new_password ?? '',
+      },
+      getClientIp(c.req.raw)
+    );
     c.header('Set-Cookie', buildAdminSessionCookie(result.token, isHttpsRequest(c.req.raw)));
     return c.json({ success: true, data: { admin: result.admin } });
+  });
+
+  app.post('/auth/resend-otp', async (c) => {
+    const uc = buildUseCases(c.env);
+    const body = (await c.req.json()) as { challenge_token?: string };
+    const data = await uc.resendFirstLoginOtp(body.challenge_token ?? '', getClientIp(c.req.raw));
+    return c.json({ success: true, data });
   });
 
   app.post('/auth/logout', (c) => {
@@ -95,13 +153,15 @@ export function createAdminRoutes(buildUseCases: (env: WorkerAppEnv['Bindings'])
     return c.json({ success: true });
   });
 
-  // Guard all remaining /api/v1/admin/* routes with verified HttpOnly JWT Cookie
+  // Guard all remaining /api/v1/admin/* routes with verified HttpOnly JWT Cookie (purpose = admin_session)
   app.use('*', async (c, next) => {
     const path = new URL(c.req.url).pathname;
     if (
       path.endsWith('/auth/status') ||
       path.endsWith('/auth/setup') ||
       path.endsWith('/auth/login') ||
+      path.endsWith('/auth/complete-first-login') ||
+      path.endsWith('/auth/resend-otp') ||
       path.endsWith('/auth/logout')
     ) {
       await next();
@@ -113,7 +173,7 @@ export function createAdminRoutes(buildUseCases: (env: WorkerAppEnv['Bindings'])
       return c.json({ success: false, error: 'Chưa đăng nhập quản trị.' }, 401);
     }
 
-    const payload = await verifyAdminJwt(cookieToken, c.env.JWT_SECRET);
+    const payload = await verifyAdminJwt(cookieToken, c.env.JWT_SECRET, 'admin_session');
     if (!payload) {
       return c.json({ success: false, error: 'Phiên đăng nhập hết hạn hoặc không hợp lệ.' }, 401);
     }
@@ -128,6 +188,31 @@ export function createAdminRoutes(buildUseCases: (env: WorkerAppEnv['Bindings'])
       success: true,
       data: { id: admin.sub, email: admin.email, full_name: admin.name, role: admin.role },
     });
+  });
+
+  // SuperAdmin-only user & audit log management
+  app.get('/users', async (c) => {
+    const uc = buildUseCases(c.env);
+    const data = await uc.listAdminUsersForSuperAdmin(c.get('adminSession'));
+    return c.json({ success: true, data });
+  });
+
+  app.post('/users', async (c) => {
+    const uc = buildUseCases(c.env);
+    const body = (await c.req.json()) as { email?: string; full_name?: string; role?: string };
+    const created = await uc.createManagedAdminUser(
+      c.get('adminSession'),
+      { email: body.email ?? '', full_name: body.full_name ?? '', role: body.role },
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data: created }, 201);
+  });
+
+  app.get('/audit-logs', async (c) => {
+    const uc = buildUseCases(c.env);
+    const limit = Number(c.req.query('limit') ?? 100);
+    const data = await uc.listAuditLogsForSuperAdmin(c.get('adminSession'), limit);
+    return c.json({ success: true, data });
   });
 
   app.get('/dashboard/summary', async (c) => {
@@ -212,6 +297,24 @@ export function createAdminRoutes(buildUseCases: (env: WorkerAppEnv['Bindings'])
     return new Response(object.body, { headers });
   });
 
+  app.get('/bookings/:id/vietqr', async (c) => {
+    const vietQrUc = factories.buildVietQrUseCase(c.env);
+    const rawPhase = c.req.query('phase');
+    const phase: 'auto' | 1 | 2 = rawPhase === '1' ? 1 : rawPhase === '2' ? 2 : 'auto';
+    const data = await vietQrUc.generateForAdminBooking({
+      bookingId: c.req.param('id'),
+      phase,
+    });
+    return c.json({ success: true, data });
+  });
+
+  app.get('/payment-webhooks', async (c) => {
+    const webhookUc = factories.buildPaymentWebhookUseCase(c.env);
+    const limit = Number(c.req.query('limit') ?? 50);
+    const data = await webhookUc.listRecentWebhookEvents(limit);
+    return c.json({ success: true, data });
+  });
+
   app.get('/exports/manifest.csv', async (c) => {
     const uc = buildUseCases(c.env);
     const csv = await uc.exportManifestCsv(c.get('adminSession'), getClientIp(c.req.raw));
@@ -223,6 +326,45 @@ export function createAdminRoutes(buildUseCases: (env: WorkerAppEnv['Bindings'])
         'Content-Disposition': `attachment; filename="danh-sach-doan-dp26-${dateStamp}.csv"`,
         'Cache-Control': 'no-store, private',
         'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  });
+
+  app.post('/exports/visa-pack', async (c) => {
+    const visaPackUc = factories.buildVisaPackUseCase(c.env);
+    let body: { departure_code?: string; part?: number; batch_size?: number } = {};
+    try {
+      const text = await c.req.text();
+      if (text.trim()) {
+        body = JSON.parse(text) as { departure_code?: string; part?: number; batch_size?: number };
+      }
+    } catch {
+      throw new DomainError('Dữ liệu yêu cầu xuất Visa Pack không hợp lệ.', 400);
+    }
+
+    const result = await visaPackUc.execute(
+      c.get('adminSession'),
+      {
+        departureCode: body.departure_code,
+        part: body.part,
+        batchSize: body.batch_size,
+      },
+      getClientIp(c.req.raw)
+    );
+
+    const bodyBytes = new Uint8Array(result.bytes.byteLength);
+    bodyBytes.set(result.bytes);
+
+    return new Response(bodyBytes, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="${result.filename}"`,
+        'Cache-Control': 'no-store, private',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Visa-Pack-Part': String(result.summary.part),
+        'X-Visa-Pack-Total-Parts': String(result.summary.totalParts),
+        'X-Visa-Pack-Pilgrims': String(result.summary.pilgrimsInBatch),
       },
     });
   });

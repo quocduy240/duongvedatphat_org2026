@@ -12,6 +12,7 @@ import type {
   BookingRepository,
   CachePort,
   ContentRepository,
+  EmailPort,
   StoragePort,
   TourRepository,
   TurnstilePort,
@@ -62,7 +63,9 @@ export class PublicUseCases {
     private readonly cache: CachePort,
     private readonly storage: StoragePort,
     private readonly turnstile: TurnstilePort,
-    private readonly turnstileSiteKey: string
+    private readonly turnstileSiteKey: string,
+    private readonly emailService: EmailPort,
+    private readonly bookingNotifyEmail: string
   ) {}
 
   async getPublicTourBundle(): Promise<PublicTourBundle> {
@@ -258,6 +261,30 @@ export class PublicUseCases {
       tour.phase2_deadline_days_before
     );
 
+    const notifyTarget = this.bookingNotifyEmail.trim() || 'nguyenthanh770353@gmail.com';
+    let emailNotified = false;
+    try {
+      const emailRes = await this.emailService.sendBookingNotification({
+        toEmail: notifyTarget,
+        bookingCode: booking.booking_code,
+        contactName: booking.contact_name,
+        contactPhone: booking.contact_phone,
+        contactEmail: booking.contact_email,
+        pilgrimCount: booking.pilgrim_count,
+        roomPreference: booking.room_preference,
+        passportStatusNote: booking.passport_status_note,
+        specialNote: booking.special_note,
+        totalAmountVnd: financials.totalAmountVnd,
+        phase1RequiredVnd: financials.phase1RequiredVnd,
+        phase2RequiredVnd: financials.phase2RequiredVnd,
+        phase2DeadlineDate: phase2Deadline,
+        createdAtIso: booking.created_at,
+      });
+      emailNotified = emailRes.sent;
+    } catch {
+      emailNotified = false;
+    }
+
     return {
       booking_code: booking.booking_code,
       contact_name: booking.contact_name,
@@ -274,6 +301,7 @@ export class PublicUseCases {
       zalo_prefill_message: prefillMessage,
       coordinator_name: tour.coordinator_name,
       coordinator_phone: tour.coordinator_phone,
+      email_notified: emailNotified,
       created_at: booking.created_at,
     };
   }

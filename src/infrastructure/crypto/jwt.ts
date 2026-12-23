@@ -1,8 +1,11 @@
+export type AdminJwtPurpose = 'admin_session' | 'first_login_verify';
+
 export interface AdminJwtPayload {
   sub: string;
   email: string;
   name: string;
   role: string;
+  purpose: AdminJwtPurpose;
   iat: number;
   exp: number;
 }
@@ -47,7 +50,7 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 }
 
 export async function signAdminJwt(
-  claims: Omit<AdminJwtPayload, 'iat' | 'exp'>,
+  claims: Omit<AdminJwtPayload, 'iat' | 'exp' | 'purpose'> & { purpose?: AdminJwtPurpose },
   secret: string,
   ttlSeconds = 60 * 60 * 12
 ): Promise<string> {
@@ -57,7 +60,11 @@ export async function signAdminJwt(
 
   const now = Math.floor(Date.now() / 1000);
   const payload: AdminJwtPayload = {
-    ...claims,
+    sub: claims.sub,
+    email: claims.email,
+    name: claims.name,
+    role: claims.role,
+    purpose: claims.purpose ?? 'admin_session',
     iat: now,
     exp: now + ttlSeconds,
   };
@@ -78,7 +85,8 @@ export async function signAdminJwt(
 
 export async function verifyAdminJwt(
   token: string,
-  secret: string
+  secret: string,
+  expectedPurpose: AdminJwtPurpose = 'admin_session'
 ): Promise<AdminJwtPayload | null> {
   if (!secret || !token) return null;
   const segments = token.split('.');
@@ -106,12 +114,16 @@ export async function verifyAdminJwt(
   try {
     const parsed = JSON.parse(new TextDecoder().decode(payloadBytes)) as Partial<AdminJwtPayload>;
     const now = Math.floor(Date.now() / 1000);
+    const tokenPurpose: AdminJwtPurpose =
+      parsed.purpose === 'first_login_verify' ? 'first_login_verify' : 'admin_session';
+
     if (
       typeof parsed.sub !== 'string' ||
       typeof parsed.email !== 'string' ||
       typeof parsed.role !== 'string' ||
       typeof parsed.exp !== 'number' ||
-      parsed.exp <= now
+      parsed.exp <= now ||
+      tokenPurpose !== expectedPurpose
     ) {
       return null;
     }
@@ -121,6 +133,7 @@ export async function verifyAdminJwt(
       email: parsed.email,
       name: typeof parsed.name === 'string' ? parsed.name : parsed.email,
       role: parsed.role,
+      purpose: tokenPurpose,
       iat: typeof parsed.iat === 'number' ? parsed.iat : 0,
       exp: parsed.exp,
     };

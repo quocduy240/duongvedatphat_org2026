@@ -288,3 +288,210 @@ export function detectAllowedKycDocument(
 
   return null;
 }
+
+/**
+ * Extracts a canonical booking code (e.g. DP26-9A2B) from bank transfer content.
+ * Supports standard hyphenated format (DP26-9A2B) as well as bank-stripped separators (DP26 9A2B, DP269A2B).
+ */
+export function extractBookingCodeFromTransferContent(
+  content: string | null | undefined,
+  prefix = 'DP26'
+): string | null {
+  if (!content) return null;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(
+    `(?:^|[^A-Z0-9])${escapedPrefix}[-_\\s]?([A-Z0-9]{4})(?=$|[^A-Z0-9])`,
+    'i'
+  );
+  const match = pattern.exec(content);
+  if (!match) return null;
+  return `${prefix.toUpperCase()}-${match[1].toUpperCase()}`;
+}
+
+export function isBankConfigReady(bankCode: string, accountNo: string): boolean {
+  const cleanCode = bankCode.trim();
+  const cleanAcct = accountNo.trim();
+  if (!cleanCode || !cleanAcct) return false;
+  if (cleanCode.startsWith('REPLACE_') || cleanAcct.startsWith('REPLACE_')) return false;
+  return /^[A-Za-z0-9]{2,16}$/.test(cleanCode) && /^[A-Za-z0-9]{4,32}$/.test(cleanAcct);
+}
+
+/**
+ * Builds the compact VietQR image URL (img.vietqr.io) without calling any external API.
+ */
+export function buildVietQrImageUrl(params: {
+  bankCode: string;
+  accountNo: string;
+  accountName: string;
+  amountVnd: number;
+  addInfo: string;
+}): string {
+  const cleanBank = encodeURIComponent(params.bankCode.trim());
+  const cleanAccount = encodeURIComponent(params.accountNo.trim());
+  const search = new URLSearchParams();
+  const amount = Math.max(0, Math.floor(params.amountVnd));
+  if (amount > 0) {
+    search.set('amount', String(amount));
+  }
+  const safeInfo = params.addInfo.trim().slice(0, 50);
+  if (safeInfo) {
+    search.set('addInfo', safeInfo);
+  }
+  const safeName = params.accountName.trim().slice(0, 70);
+  if (safeName) {
+    search.set('accountName', safeName);
+  }
+  return `https://img.vietqr.io/image/${cleanBank}-${cleanAccount}-compact2.png?${search.toString()}`;
+}
+
+function formatTlv(tag: string, value: string): string {
+  const len = String(value.length).padStart(2, '0');
+  return `${tag}${len}${value}`;
+}
+
+function crc16CcittFalse(input: string): string {
+  let crc = 0xffff;
+  for (let i = 0; i < input.length; i++) {
+    crc ^= input.charCodeAt(i) << 8;
+    for (let bit = 0; bit < 8; bit++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xffff;
+      } else {
+        crc = (crc << 1) & 0xffff;
+      }
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+/**
+ * Builds a standards-compliant EMVCo / NAPAS 24/7 VietQR payload string (QRIBFTTA) with CRC16-CCITT.
+ * Works 100% locally in Cloudflare Workers with zero network calls.
+ */
+export function buildEmvCoVietQrPayload(params: {
+  bankBin: string;
+  accountNo: string;
+  amountVnd: number;
+  addInfo: string;
+}): string {
+  const cleanBin = params.bankBin.replace(/[^0-9A-Za-z]/g, '').slice(0, 12);
+  const cleanAccount = params.accountNo.replace(/[^0-9A-Za-z]/g, '').slice(0, 32);
+  const amount = Math.max(0, Math.floor(params.amountVnd));
+  const cleanInfo = stripVietnameseDiacritics(params.addInfo)
+    .replace(/[^A-Za-z0-9 \-_]/g, '')
+    .trim()
+    .slice(0, 50);
+
+  const beneficiary = formatTlv('00', cleanBin) + formatTlv('01', cleanAccount);
+  const merchantAccountInfo =
+    formatTlv('00', 'A000000727') +
+    formatTlv('01', beneficiary) +
+    formatTlv('02', 'QRIBFTTA');
+
+  const parts: string[] = [
+    formatTlv('00', '01'),
+    formatTlv('01', amount > 0 ? '12' : '11'),
+    formatTlv('38', merchantAccountInfo),
+    formatTlv('53', '704'),
+  ];
+
+  if (amount > 0) {
+    parts.push(formatTlv('54', String(amount)));
+  }
+  parts.push(formatTlv('58', 'VN'));
+
+  if (cleanInfo) {
+    parts.push(formatTlv('62', formatTlv('08', cleanInfo)));
+  }
+
+  const bodyWithCrcTag = `${parts.join('')}6304`;
+  return `${bodyWithCrcTag}${crc16CcittFalse(bodyWithCrcTag)}`;
+}
+
+export interface KycPurgeDeadlineResult {
+  tripEndDate: string;
+  retentionDays: number;
+  purgeAfterDate: string;
+  isPurgeDue: (nowIso?: string) => boolean;
+}
+
+/**
+ * Computes the post-trip KYC deletion deadline (trip end_date_solar + retentionDays, default 60 days).
+ * KYC images and full passport numbers become eligible for purge on or after purgeAfterDate (UTC).
+ */
+export function calculateKycPurgeDeadline(
+  tripEndDateSolar: string,
+  retentionDays = 60
+): KycPurgeDeadlineResult {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tripEndDateSolar.trim());
+  if (!match) {
+    throw new Error('Invalid tripEndDateSolar format; expected YYYY-MM-DD');
+  }
+
+  const safeDays = Math.max(0, Math.floor(retentionDays));
+  const endUtc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (
+    endUtc.getUTCFullYear() !== Number(match[1]) ||
+    endUtc.getUTCMonth() !== Number(match[2]) - 1 ||
+    endUtc.getUTCDate() !== Number(match[3])
+  ) {
+    throw new Error('Invalid calendar date for tripEndDateSolar');
+  }
+
+  const purgeUtc = new Date(endUtc.getTime() + safeDays * 24 * 60 * 60 * 1000);
+  const purgeAfterDate = purgeUtc.toISOString().slice(0, 10);
+
+  return {
+    tripEndDate: tripEndDateSolar.trim(),
+    retentionDays: safeDays,
+    purgeAfterDate,
+    isPurgeDue(nowIso?: string): boolean {
+      const refDate = nowIso ? new Date(nowIso) : new Date();
+      if (Number.isNaN(refDate.getTime())) {
+        throw new Error('Invalid nowIso timestamp');
+      }
+      const refDayIso = refDate.toISOString().slice(0, 10);
+      return refDayIso >= purgeAfterDate;
+    },
+  };
+}
+
+export function stripVietnameseDiacritics(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+/**
+ * Generates an ASCII-only, cross-platform safe ZIP entry filename (no diacritics, no path traversal).
+ * Example: sanitizeZipEntryFilename(1, 'Nguyễn Văn Á', 'PASSPORT', 'jpg') -> '01_NGUYEN_VAN_A_PASSPORT.jpg'
+ */
+export function sanitizeZipEntryFilename(
+  index: number,
+  fullName: string,
+  suffix: string,
+  ext: string
+): string {
+  const safeIndex = String(Math.max(1, Math.floor(index))).padStart(2, '0');
+  const asciiName = stripVietnameseDiacritics(fullName)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48) || 'HANH_GIA';
+  const safeSuffix = stripVietnameseDiacritics(suffix)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 20) || 'FILE';
+  const safeExt = ext.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || 'bin';
+  return `${safeIndex}_${asciiName}_${safeSuffix}.${safeExt}`;
+}
+
+export function maskPassportNumber(passportNumber: string | null | undefined): string {
+  if (!passportNumber) return '';
+  const cleaned = passportNumber.trim();
+  if (cleaned.length <= 4) return '****';
+  return `${'*'.repeat(cleaned.length - 4)}${cleaned.slice(-4)}`;
+}

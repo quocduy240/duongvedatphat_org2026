@@ -21,6 +21,19 @@ id = "260eeac53e5f4fd98b53c289b197bd7f"
 binding = "R2"
 bucket_name = "duongvedatphatorg2026-r2"
 
+[triggers]
+crons = [
+  "0 19 * * *",
+  "30 1 * * *"
+]
+
 [vars]
 PUBLIC_SITE_URL = "https://duongvedatphat.org"
 TURNSTILE_SITE_KEY = ""
+BOOKING_NOTIFY_EMAIL = "nguyenthanh770353@gmail.com"
+EMAIL_FROM = "Đường Về Đất Phật <no-reply@duongvedatphat.org>"
+BANK_CODE = "REPLACE_BANK_BIN"
+BANK_ACCOUNT_NO = "REPLACE_ACCOUNT_NO"
+BANK_ACCOUNT_NAME = "REPLACE_ACCOUNT_NAME"
+KYC_RETENTION_DAYS_AFTER_TRIP = "60"
+BACKUP_RETENTION_DAYS = "30"

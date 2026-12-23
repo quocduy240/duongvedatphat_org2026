@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { GenerateVietQrUseCase } from '../../application/paymentUseCases';
 import { DomainError, PublicUseCases } from '../../application/publicUseCases';
 import type { WorkerAppEnv } from './types';
 
@@ -10,7 +11,10 @@ function getClientIp(request: Request): string | null {
   );
 }
 
-export function createPublicRoutes(buildUseCases: (env: WorkerAppEnv['Bindings']) => PublicUseCases) {
+export function createPublicRoutes(
+  buildUseCases: (env: WorkerAppEnv['Bindings']) => PublicUseCases,
+  buildVietQrUseCase: (env: WorkerAppEnv['Bindings']) => GenerateVietQrUseCase
+) {
   const app = new Hono<WorkerAppEnv>();
 
   app.get('/tour', async (c) => {
@@ -75,6 +79,20 @@ export function createPublicRoutes(buildUseCases: (env: WorkerAppEnv['Bindings']
     const code = c.req.query('code') ?? '';
     const phone = c.req.query('phone') ?? '';
     const data = await uc.lookupBooking(code, phone, getClientIp(c.req.raw));
+    return c.json({ success: true, data });
+  });
+
+  app.get('/bookings/vietqr', async (c) => {
+    const vietQrUc = buildVietQrUseCase(c.env);
+    const code = c.req.query('code') ?? '';
+    const phone = c.req.query('phone') ?? '';
+    const rawPhase = c.req.query('phase');
+    const phase: 'auto' | 1 | 2 = rawPhase === '1' ? 1 : rawPhase === '2' ? 2 : 'auto';
+    const data = await vietQrUc.generateForPublicBooking({
+      bookingCode: code,
+      phone,
+      phase,
+    });
     return c.json({ success: true, data });
   });
 

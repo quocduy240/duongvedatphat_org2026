@@ -83,3 +83,52 @@ export async function verifyPassword(
   const actual = await derivePbkdf2Key(password, salt, iterations);
   return constantTimeEqual(actual, expected);
 }
+
+export function constantTimeStringEqual(a: string, b: string): boolean {
+  const encoder = new TextEncoder();
+  return constantTimeEqual(encoder.encode(a), encoder.encode(b));
+}
+
+export function generateSixDigitOtp(): string {
+  // Rejection sampling avoids modulo bias across 000000..999999
+  const maxValid = 4_294_000_000;
+  const buf = new Uint32Array(1);
+  let value = 0;
+  do {
+    crypto.getRandomValues(buf);
+    value = buf[0];
+  } while (value >= maxValid);
+  return String(value % 1_000_000).padStart(6, '0');
+}
+
+export async function hashOtpCode(
+  otpCode: string,
+  adminUserId: string,
+  secret: string
+): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    encoder.encode(`otp:${adminUserId}:${otpCode.trim()}`)
+  );
+  return bytesToHex(new Uint8Array(sig));
+}
+
+export async function verifyOtpCode(
+  otpCode: string,
+  adminUserId: string,
+  expectedHash: string,
+  secret: string
+): Promise<boolean> {
+  if (!/^\d{6}$/.test(otpCode.trim())) return false;
+  const computed = await hashOtpCode(otpCode, adminUserId, secret);
+  return constantTimeStringEqual(computed, expectedHash);
+}

@@ -1,4 +1,6 @@
 import type {
+  AdminOtpEntity,
+  AdminRole,
   AdminUserEntity,
   AnnouncementEntity,
   ArticleEntity,
@@ -11,10 +13,13 @@ import type {
   ItineraryDayEntity,
   PaymentEntity,
   PaymentStatus,
+  PaymentWebhookEventEntity,
+  PaymentWebhookProcessStatus,
   PilgrimDocumentEntity,
   PilgrimEntity,
   RoomPreference,
   TourEntity,
+  VisaPackPilgrimRecord,
   VisaStatus,
 } from './entities';
 
@@ -100,7 +105,7 @@ export interface BookingRepository {
     amount_vnd: number;
     method: string;
     reference_note: string;
-    recorded_by_admin_id: string;
+    recorded_by_admin_id: string | null;
     paid_at: string;
     next_paid_amount_vnd: number;
     next_payment_status: PaymentStatus;
@@ -130,6 +135,32 @@ export interface BookingRepository {
     size_bytes: number;
   }): Promise<PilgrimDocumentEntity>;
   findDocumentById(documentId: string): Promise<PilgrimDocumentEntity | null>;
+  listPilgrimsWithDocumentsBatch(
+    tourId: string,
+    offset: number,
+    limit: number
+  ): Promise<{ totalPilgrims: number; items: VisaPackPilgrimRecord[] }>;
+}
+
+export interface PaymentWebhookRepository {
+  insertIdempotentEvent(input: {
+    provider: string;
+    external_tx_id: string;
+    booking_code: string | null;
+    amount_vnd: number;
+    raw_payload_json: string;
+    process_status: PaymentWebhookProcessStatus;
+  }): Promise<{ inserted: boolean; event: PaymentWebhookEventEntity }>;
+  updateEventProcessStatus(
+    eventId: string,
+    processStatus: PaymentWebhookProcessStatus,
+    bookingCode?: string | null
+  ): Promise<void>;
+  listRecentEvents(limit: number): Promise<PaymentWebhookEventEntity[]>;
+}
+
+export interface TelegramPort {
+  sendOpsAlert(message: string): Promise<{ sent: boolean; error?: string }>;
 }
 
 export interface ContentRepository {
@@ -162,15 +193,67 @@ export interface ContentRepository {
 
 export interface AdminRepository {
   countAdminUsers(): Promise<number>;
+  listAdminUsers(): Promise<AdminUserEntity[]>;
   findAdminByEmail(email: string): Promise<AdminUserEntity | null>;
   findAdminById(id: string): Promise<AdminUserEntity | null>;
   createAdminUser(input: {
     email: string;
     full_name: string;
     password_hash: string;
-    role: string;
+    role: AdminRole;
+    must_change_password?: boolean;
+    email_verified?: boolean;
   }): Promise<AdminUserEntity>;
+  completeFirstLoginCredentials(input: {
+    admin_user_id: string;
+    password_hash: string;
+  }): Promise<void>;
+  markMustChangePassword(adminUserId: string, mustChange: boolean): Promise<void>;
+  createAdminOtp(input: {
+    admin_user_id: string;
+    email: string;
+    code_hash: string;
+    purpose: string;
+    expires_at: string;
+  }): Promise<AdminOtpEntity>;
+  findLatestActiveOtp(adminUserId: string, purpose: string): Promise<AdminOtpEntity | null>;
+  incrementOtpAttempts(otpId: string): Promise<void>;
+  consumeOtp(otpId: string): Promise<void>;
+  listRecentAuditLogs(limit: number): Promise<AuditLogEntity[]>;
   appendAuditLog(input: Omit<AuditLogEntity, 'id' | 'created_at'>): Promise<void>;
+}
+
+export interface BookingNotificationEmailPayload {
+  toEmail: string;
+  bookingCode: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string | null;
+  pilgrimCount: number;
+  roomPreference: 'shared' | 'single';
+  passportStatusNote: string;
+  specialNote: string;
+  totalAmountVnd: number;
+  phase1RequiredVnd: number;
+  phase2RequiredVnd: number;
+  phase2DeadlineDate: string;
+  createdAtIso: string;
+}
+
+export interface EmailSendResult {
+  sent: boolean;
+  provider: 'resend' | 'brevo' | 'none';
+  error?: string;
+}
+
+export interface EmailPort {
+  sendBookingNotification(payload: BookingNotificationEmailPayload): Promise<EmailSendResult>;
+  sendAdminLoginOtp(params: {
+    toEmail: string;
+    fullName: string;
+    otpCode: string;
+    expiresMinutes: number;
+  }): Promise<EmailSendResult>;
 }
 
 export interface CachePort {
@@ -194,6 +277,10 @@ export interface StoragePort {
     body: ReadableStream | null;
     contentType: string;
     etag: string;
+  } | null>;
+  getObjectBytes(key: string): Promise<{
+    bytes: Uint8Array;
+    contentType: string;
   } | null>;
 }
 

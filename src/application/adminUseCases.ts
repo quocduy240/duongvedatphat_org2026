@@ -1,4 +1,5 @@
 import type {
+  AdminRole,
   AnnouncementEntity,
   ArticleCategory,
   ArticleEntity,
@@ -12,6 +13,7 @@ import type {
   BookingRepository,
   CachePort,
   ContentRepository,
+  EmailPort,
   StoragePort,
   TourRepository,
 } from '../domain/repositories';
@@ -22,9 +24,43 @@ import {
   checkPassportValidity6Months,
   isSafePublicUrl,
 } from '../domain/rules';
-import { hashPassword, verifyPassword } from '../infrastructure/crypto/password';
-import { signAdminJwt, type AdminJwtPayload } from '../infrastructure/crypto/jwt';
+import {
+  constantTimeStringEqual,
+  generateSixDigitOtp,
+  hashOtpCode,
+  hashPassword,
+  verifyOtpCode,
+  verifyPassword,
+} from '../infrastructure/crypto/password';
+import {
+  signAdminJwt,
+  verifyAdminJwt,
+  type AdminJwtPayload,
+} from '../infrastructure/crypto/jwt';
 import { DomainError, PUBLIC_TOUR_CACHE_KEY } from './publicUseCases';
+
+const OTP_TTL_MINUTES = 10;
+const MAX_OTP_ATTEMPTS = 5;
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return email;
+  if (local.length <= 2) return `${local[0] ?? '*'}***@${domain}`;
+  return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
+}
+
+export type AdminLoginResult =
+  | {
+      requires_first_login_verification: true;
+      challenge_token: string;
+      email_masked: string;
+      expires_in_minutes: number;
+    }
+  | {
+      requires_first_login_verification: false;
+      token: string;
+      admin: { id: string; email: string; full_name: string; role: AdminRole };
+    };
 
 export class AdminUseCases {
   constructor(
@@ -34,8 +70,67 @@ export class AdminUseCases {
     private readonly contentRepo: ContentRepository,
     private readonly cache: CachePort,
     private readonly storage: StoragePort,
-    private readonly jwtSecret: string
+    private readonly jwtSecret: string,
+    private readonly emailService: EmailPort,
+    private readonly adminInitialPassword?: string
   ) {}
+
+  private requireSuperAdmin(admin: AdminJwtPayload): void {
+    if (admin.role !== 'super_admin') {
+      throw new DomainError('Chỉ SuperAdmin mới có quyền thực hiện thao tác này.', 403);
+    }
+  }
+
+  private async issueAndEmailFirstLoginOtp(admin: {
+    id: string;
+    email: string;
+    full_name: string;
+    role: AdminRole;
+  }): Promise<{ challenge_token: string; email_masked: string; expires_in_minutes: number }> {
+    const otpCode = generateSixDigitOtp();
+    const codeHash = await hashOtpCode(otpCode, admin.id, this.jwtSecret);
+    const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000).toISOString();
+
+    await this.adminRepo.createAdminOtp({
+      admin_user_id: admin.id,
+      email: admin.email,
+      code_hash: codeHash,
+      purpose: 'first_login',
+      expires_at: expiresAt,
+    });
+
+    const emailResult = await this.emailService.sendAdminLoginOtp({
+      toEmail: admin.email,
+      fullName: admin.full_name,
+      otpCode,
+      expiresMinutes: OTP_TTL_MINUTES,
+    });
+
+    if (!emailResult.sent) {
+      throw new DomainError(
+        `Không thể gửi mã OTP 6 chữ số đến Gmail (${maskEmail(admin.email)}). Vui lòng cấu hình RESEND_API_KEY hoặc BREVO_API_KEY trong Cloudflare Secrets.`,
+        503
+      );
+    }
+
+    const challengeToken = await signAdminJwt(
+      {
+        sub: admin.id,
+        email: admin.email,
+        name: admin.full_name,
+        role: admin.role,
+        purpose: 'first_login_verify',
+      },
+      this.jwtSecret,
+      15 * 60
+    );
+
+    return {
+      challenge_token: challengeToken,
+      email_masked: maskEmail(admin.email),
+      expires_in_minutes: OTP_TTL_MINUTES,
+    };
+  }
 
   async hasAnyAdmin(): Promise<boolean> {
     const count = await this.adminRepo.countAdminUsers();
@@ -71,10 +166,18 @@ export class AdminUseCases {
       full_name: fullName,
       password_hash: passwordHash,
       role: 'super_admin',
+      must_change_password: false,
+      email_verified: true,
     });
 
     const token = await signAdminJwt(
-      { sub: admin.id, email: admin.email, name: admin.full_name, role: admin.role },
+      {
+        sub: admin.id,
+        email: admin.email,
+        name: admin.full_name,
+        role: admin.role,
+        purpose: 'admin_session',
+      },
       this.jwtSecret
     );
 
@@ -96,7 +199,7 @@ export class AdminUseCases {
   async loginAdmin(
     input: { email: string; password: string },
     remoteIp: string | null
-  ): Promise<{ token: string; admin: { id: string; email: string; full_name: string; role: string } }> {
+  ): Promise<AdminLoginResult> {
     const rl = await this.cache.checkRateLimit(`admin_login:${remoteIp ?? 'unknown'}`, 10, 900);
     if (!rl.allowed) {
       throw new DomainError('Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau 15 phút.', 429);
@@ -105,21 +208,56 @@ export class AdminUseCases {
     const email = (input.email ?? '').trim().toLowerCase();
     const password = input.password ?? '';
     if (!email || !password) {
-      throw new DomainError('Vui lòng nhập đầy đủ Email và Mật khẩu.', 400);
+      throw new DomainError('Vui lòng nhập đầy đủ Gmail và Mật khẩu.', 400);
     }
 
     const admin = await this.adminRepo.findAdminByEmail(email);
     if (!admin || !admin.is_active) {
-      throw new DomainError('Email hoặc mật khẩu không chính xác.', 401);
+      throw new DomainError('Gmail hoặc mật khẩu không chính xác.', 401);
     }
 
-    const valid = await verifyPassword(password, admin.password_hash);
-    if (!valid) {
-      throw new DomainError('Email hoặc mật khẩu không chính xác.', 401);
+    let passwordValid = false;
+    if (!admin.password_hash) {
+      if (!this.adminInitialPassword || this.adminInitialPassword.length < 8) {
+        throw new DomainError(
+          'Hệ thống chưa cấu hình mật khẩu khởi tạo ban đầu (ADMIN_INITIAL_PASSWORD). Vui lòng thiết lập qua wrangler secret put ADMIN_INITIAL_PASSWORD.',
+          503
+        );
+      }
+      passwordValid = constantTimeStringEqual(password, this.adminInitialPassword);
+    } else {
+      passwordValid = await verifyPassword(password, admin.password_hash);
+    }
+
+    if (!passwordValid) {
+      throw new DomainError('Gmail hoặc mật khẩu không chính xác.', 401);
+    }
+
+    if (admin.must_change_password || !admin.email_verified) {
+      const challenge = await this.issueAndEmailFirstLoginOtp(admin);
+      await this.adminRepo.appendAuditLog({
+        admin_user_id: admin.id,
+        action: 'ADMIN_FIRST_LOGIN_OTP_SENT',
+        target_type: 'admin_user',
+        target_id: admin.id,
+        metadata_json: JSON.stringify({ email: admin.email }),
+        ip_address: remoteIp,
+      });
+
+      return {
+        requires_first_login_verification: true,
+        ...challenge,
+      };
     }
 
     const token = await signAdminJwt(
-      { sub: admin.id, email: admin.email, name: admin.full_name, role: admin.role },
+      {
+        sub: admin.id,
+        email: admin.email,
+        name: admin.full_name,
+        role: admin.role,
+        purpose: 'admin_session',
+      },
       this.jwtSecret
     );
 
@@ -133,9 +271,195 @@ export class AdminUseCases {
     });
 
     return {
+      requires_first_login_verification: false,
       token,
       admin: { id: admin.id, email: admin.email, full_name: admin.full_name, role: admin.role },
     };
+  }
+
+  async resendFirstLoginOtp(
+    challengeToken: string,
+    remoteIp: string | null
+  ): Promise<{ challenge_token: string; email_masked: string; expires_in_minutes: number }> {
+    const payload = await verifyAdminJwt(challengeToken, this.jwtSecret, 'first_login_verify');
+    if (!payload) {
+      throw new DomainError('Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại.', 401);
+    }
+
+    const rl = await this.cache.checkRateLimit(`admin_otp_resend:${payload.sub}`, 3, 600);
+    if (!rl.allowed) {
+      throw new DomainError('Bạn vừa yêu cầu gửi lại mã quá nhiều lần. Vui lòng đợi vài phút.', 429);
+    }
+
+    const admin = await this.adminRepo.findAdminById(payload.sub);
+    if (!admin || !admin.is_active) {
+      throw new DomainError('Tài khoản quản trị không hợp lệ.', 401);
+    }
+
+    const challenge = await this.issueAndEmailFirstLoginOtp(admin);
+    await this.adminRepo.appendAuditLog({
+      admin_user_id: admin.id,
+      action: 'ADMIN_FIRST_LOGIN_OTP_RESENT',
+      target_type: 'admin_user',
+      target_id: admin.id,
+      metadata_json: JSON.stringify({ email: admin.email }),
+      ip_address: remoteIp,
+    });
+
+    return challenge;
+  }
+
+  async completeFirstLogin(
+    input: { challenge_token: string; otp_code: string; new_password: string },
+    remoteIp: string | null
+  ): Promise<{ token: string; admin: { id: string; email: string; full_name: string; role: AdminRole } }> {
+    const payload = await verifyAdminJwt(
+      input.challenge_token,
+      this.jwtSecret,
+      'first_login_verify'
+    );
+    if (!payload) {
+      throw new DomainError('Phiên xác thực lần đầu đã hết hạn. Vui lòng đăng nhập lại.', 401);
+    }
+
+    const admin = await this.adminRepo.findAdminById(payload.sub);
+    if (!admin || !admin.is_active) {
+      throw new DomainError('Tài khoản quản trị không tồn tại hoặc đã bị khóa.', 401);
+    }
+
+    const otpRecord = await this.adminRepo.findLatestActiveOtp(admin.id, 'first_login');
+    if (!otpRecord) {
+      throw new DomainError('Không tìm thấy mã xác thực hợp lệ. Vui lòng yêu cầu gửi lại mã mới.', 400);
+    }
+
+    if (Date.now() > new Date(otpRecord.expires_at).getTime()) {
+      throw new DomainError('Mã xác thực 6 chữ số đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.', 400);
+    }
+
+    if (otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
+      throw new DomainError(
+        'Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng yêu cầu gửi mã xác thực mới.',
+        429
+      );
+    }
+
+    const otpValid = await verifyOtpCode(
+      input.otp_code ?? '',
+      admin.id,
+      otpRecord.code_hash,
+      this.jwtSecret
+    );
+    if (!otpValid) {
+      await this.adminRepo.incrementOtpAttempts(otpRecord.id);
+      const remaining = Math.max(0, MAX_OTP_ATTEMPTS - (otpRecord.attempts + 1));
+      throw new DomainError(
+        `Mã xác thực 6 chữ số không đúng (còn ${remaining} lần thử).`,
+        400
+      );
+    }
+
+    const newPassword = input.new_password ?? '';
+    if (
+      newPassword.length < 10 ||
+      !/[a-zA-Z]/.test(newPassword) ||
+      !/\d/.test(newPassword)
+    ) {
+      throw new DomainError(
+        'Mật khẩu mới phải dài tối thiểu 10 ký tự và bao gồm cả chữ cái lẫn chữ số.',
+        400
+      );
+    }
+
+    if (this.adminInitialPassword && constantTimeStringEqual(newPassword, this.adminInitialPassword)) {
+      throw new DomainError('Mật khẩu mới không được trùng với mật khẩu khởi tạo ban đầu.', 400);
+    }
+
+    const newHash = await hashPassword(newPassword);
+    await this.adminRepo.consumeOtp(otpRecord.id);
+    await this.adminRepo.completeFirstLoginCredentials({
+      admin_user_id: admin.id,
+      password_hash: newHash,
+    });
+
+    const token = await signAdminJwt(
+      {
+        sub: admin.id,
+        email: admin.email,
+        name: admin.full_name,
+        role: admin.role,
+        purpose: 'admin_session',
+      },
+      this.jwtSecret
+    );
+
+    await this.adminRepo.appendAuditLog({
+      admin_user_id: admin.id,
+      action: 'ADMIN_EMAIL_VERIFIED_AND_PASSWORD_CHANGED',
+      target_type: 'admin_user',
+      target_id: admin.id,
+      metadata_json: JSON.stringify({ email: admin.email }),
+      ip_address: remoteIp,
+    });
+
+    return {
+      token,
+      admin: { id: admin.id, email: admin.email, full_name: admin.full_name, role: admin.role },
+    };
+  }
+
+  async listAdminUsersForSuperAdmin(admin: AdminJwtPayload) {
+    this.requireSuperAdmin(admin);
+    const users = await this.adminRepo.listAdminUsers();
+    return users.map(({ password_hash: _hidden, ...safe }) => safe);
+  }
+
+  async createManagedAdminUser(
+    admin: AdminJwtPayload,
+    input: { email: string; full_name: string; role?: string },
+    remoteIp: string | null
+  ) {
+    this.requireSuperAdmin(admin);
+    const email = (input.email ?? '').trim().toLowerCase();
+    const fullName = (input.full_name ?? '').trim();
+    const role: AdminRole = input.role === 'super_admin' ? 'super_admin' : 'admin';
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new DomainError('Địa chỉ Gmail không hợp lệ.', 400);
+    }
+    if (fullName.length < 2) {
+      throw new DomainError('Vui lòng nhập họ tên quản trị viên.', 400);
+    }
+
+    const existing = await this.adminRepo.findAdminByEmail(email);
+    if (existing) {
+      throw new DomainError('Email quản trị này đã tồn tại trong hệ thống.', 409);
+    }
+
+    const created = await this.adminRepo.createAdminUser({
+      email,
+      full_name: fullName,
+      password_hash: '',
+      role,
+      must_change_password: true,
+      email_verified: false,
+    });
+
+    await this.adminRepo.appendAuditLog({
+      admin_user_id: admin.sub,
+      action: 'CREATE_ADMIN_USER',
+      target_type: 'admin_user',
+      target_id: created.id,
+      metadata_json: JSON.stringify({ email: created.email, role: created.role }),
+      ip_address: remoteIp,
+    });
+
+    const { password_hash: _hidden, ...safe } = created;
+    return safe;
+  }
+
+  async listAuditLogsForSuperAdmin(admin: AdminJwtPayload, limit = 100) {
+    this.requireSuperAdmin(admin);
+    return this.adminRepo.listRecentAuditLogs(limit);
   }
 
   async getDashboardSummary(): Promise<DashboardSummary> {

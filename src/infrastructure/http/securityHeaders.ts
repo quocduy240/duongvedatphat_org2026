@@ -3,7 +3,7 @@ export const CONTENT_SECURITY_POLICY = [
   "script-src 'self' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: https://i.ytimg.com",
+  "img-src 'self' data: https://i.ytimg.com https://img.vietqr.io",
   "frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com",
   "connect-src 'self' https://challenges.cloudflare.com",
   "object-src 'none'",

@@ -12,8 +12,26 @@ import {
   normalizeVietnamesePhone,
   sanitizeCsvCell,
 } from '../domain/rules';
-import { hashPassword, verifyPassword } from '../infrastructure/crypto/password';
+import {
+  generateSixDigitOtp,
+  hashOtpCode,
+  hashPassword,
+  verifyOtpCode,
+  verifyPassword,
+} from '../infrastructure/crypto/password';
 import { signAdminJwt, verifyAdminJwt } from '../infrastructure/crypto/jwt';
+import { renderBookingNotificationEmail } from '../infrastructure/email/emailService';
+import { AdminUseCases } from '../application/adminUseCases';
+import type { AdminOtpEntity, AdminUserEntity } from '../domain/entities';
+import type {
+  AdminRepository,
+  BookingRepository,
+  CachePort,
+  ContentRepository,
+  EmailPort,
+  StoragePort,
+  TourRepository,
+} from '../domain/repositories';
 
 describe('Domain Rules — Pricing & Payment Status', () => {
   it('computes 25tr/person totals and transitions unpaid -> partial -> paid accurately', () => {
@@ -183,5 +201,199 @@ describe('Infrastructure Crypto — WebCrypto PBKDF2 & HMAC-SHA256 JWT', () => {
 
     const tampered = `${token.slice(0, -4)}xxxx`;
     expect(await verifyAdminJwt(tampered, secret)).toBeNull();
+  });
+
+  it('prevents first_login_verify challenge tokens from authenticating admin_session routes', async () => {
+    const secret = 'test-jwt-secret-key-at-least-32-chars-long';
+    const challenge = await signAdminJwt(
+      {
+        sub: 'adm-super-quocduy',
+        email: 'quocduy240@gmail.com',
+        name: 'SuperAdmin Quốc Duy',
+        role: 'super_admin',
+        purpose: 'first_login_verify',
+      },
+      secret,
+      900
+    );
+
+    expect(await verifyAdminJwt(challenge, secret, 'admin_session')).toBeNull();
+    const verifiedChallenge = await verifyAdminJwt(challenge, secret, 'first_login_verify');
+    expect(verifiedChallenge?.email).toBe('quocduy240@gmail.com');
+  });
+
+  it('generates 6-digit OTPs and verifies HMAC-SHA256 OTP hashes', async () => {
+    const secret = 'test-jwt-secret-key-at-least-32-chars-long';
+    const otp = generateSixDigitOtp();
+    expect(otp).toMatch(/^\d{6}$/);
+
+    const hash = await hashOtpCode(otp, 'adm-1', secret);
+    expect(await verifyOtpCode(otp, 'adm-1', hash, secret)).toBe(true);
+    expect(await verifyOtpCode('000000', 'adm-1', hash, secret)).toBe(otp === '000000');
+    expect(await verifyOtpCode('abcdef', 'adm-1', hash, secret)).toBe(false);
+  });
+});
+
+describe('Email & First-Login Admin Verification Flow', () => {
+  it('escapes HTML payloads in booking notification emails sent to Thanh Cư Sĩ', () => {
+    const rendered = renderBookingNotificationEmail({
+      toEmail: 'nguyenthanh770353@gmail.com',
+      bookingCode: 'DP26-9A2B',
+      contactName: '<script>alert(1)</script> Tâm',
+      contactPhone: '0388 770 353',
+      contactEmail: null,
+      pilgrimCount: 2,
+      roomPreference: 'shared',
+      passportStatusNote: 'Còn hạn > 6 tháng',
+      specialNote: 'Ăn chay trường <b>&</b> cần hỗ trợ cô lớn tuổi',
+      totalAmountVnd: 50_000_000,
+      phase1RequiredVnd: 30_000_000,
+      phase2RequiredVnd: 20_000_000,
+      phase2DeadlineDate: '2026-10-05',
+      createdAtIso: '2026-04-01T10:00:00Z',
+    });
+
+    expect(rendered.subject).toContain('DP26-9A2B');
+    expect(rendered.html).not.toContain('<script>');
+    expect(rendered.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+  });
+
+  it('enforces first-login Gmail 6-digit OTP and mandatory password change before granting admin session', async () => {
+    const secret = 'test-jwt-secret-key-at-least-32-chars-long';
+    const initialPass = 'KhoiTao@2026';
+
+    const adminStore: AdminUserEntity = {
+      id: 'adm-super-quocduy',
+      email: 'quocduy240@gmail.com',
+      full_name: 'SuperAdmin Quốc Duy',
+      password_hash: '',
+      role: 'super_admin',
+      must_change_password: true,
+      email_verified: false,
+      is_active: true,
+      created_at: '2026-04-01T00:00:00Z',
+      updated_at: '2026-04-01T00:00:00Z',
+    };
+
+    let latestOtp: AdminOtpEntity | null = null;
+    let sentOtpCode = '';
+    let sentOtpTo = '';
+
+    const fakeAdminRepo: AdminRepository = {
+      countAdminUsers: async () => 3,
+      listAdminUsers: async () => [adminStore],
+      findAdminByEmail: async (email) =>
+        email.toLowerCase() === adminStore.email ? adminStore : null,
+      findAdminById: async (id) => (id === adminStore.id ? adminStore : null),
+      createAdminUser: async () => adminStore,
+      completeFirstLoginCredentials: async ({ password_hash }) => {
+        adminStore.password_hash = password_hash;
+        adminStore.must_change_password = false;
+        adminStore.email_verified = true;
+      },
+      markMustChangePassword: async () => {},
+      createAdminOtp: async (input) => {
+        latestOtp = {
+          id: 'otp-1',
+          ...input,
+          attempts: 0,
+          consumed_at: null,
+          created_at: new Date().toISOString(),
+        };
+        return latestOtp;
+      },
+      findLatestActiveOtp: async () => (latestOtp && !latestOtp.consumed_at ? latestOtp : null),
+      incrementOtpAttempts: async () => {
+        if (latestOtp) latestOtp.attempts += 1;
+      },
+      consumeOtp: async () => {
+        if (latestOtp) latestOtp.consumed_at = new Date().toISOString();
+      },
+      listRecentAuditLogs: async () => [],
+      appendAuditLog: async () => {},
+    };
+
+    const fakeCache: CachePort = {
+      getJson: async () => null,
+      putJson: async () => {},
+      delete: async () => {},
+      checkRateLimit: async () => ({ allowed: true, remaining: 10 }),
+    };
+
+    const fakeEmail: EmailPort = {
+      sendBookingNotification: async () => ({ sent: true, provider: 'resend' }),
+      sendAdminLoginOtp: async ({ toEmail, otpCode }) => {
+        sentOtpTo = toEmail;
+        sentOtpCode = otpCode;
+        return { sent: true, provider: 'resend' };
+      },
+    };
+
+    const uc = new AdminUseCases(
+      fakeAdminRepo,
+      {} as TourRepository,
+      {} as BookingRepository,
+      {} as ContentRepository,
+      fakeCache,
+      {} as StoragePort,
+      secret,
+      fakeEmail,
+      initialPass
+    );
+
+    // Step 1: Login with initial password triggers 6-digit OTP to Gmail
+    const firstAttempt = await uc.loginAdmin(
+      { email: 'quocduy240@gmail.com', password: initialPass },
+      '127.0.0.1'
+    );
+    expect(firstAttempt.requires_first_login_verification).toBe(true);
+    if (!firstAttempt.requires_first_login_verification) throw new Error('Expected OTP step');
+    expect(sentOtpTo).toBe('quocduy240@gmail.com');
+    expect(sentOtpCode).toMatch(/^\d{6}$/);
+
+    // Step 2: Wrong OTP fails and increments attempt counter
+    const wrongOtp = sentOtpCode === '111111' ? '222222' : '111111';
+    await expect(
+      uc.completeFirstLogin(
+        {
+          challenge_token: firstAttempt.challenge_token,
+          otp_code: wrongOtp,
+          new_password: 'MatKhauMoi2026Strong',
+        },
+        '127.0.0.1'
+      )
+    ).rejects.toThrow();
+
+    // Step 3: Reusing initial password as new password is rejected
+    await expect(
+      uc.completeFirstLogin(
+        {
+          challenge_token: firstAttempt.challenge_token,
+          otp_code: sentOtpCode,
+          new_password: initialPass,
+        },
+        '127.0.0.1'
+      )
+    ).rejects.toThrow();
+
+    // Step 4: Valid 6-digit OTP + new password completes activation and issues full session JWT
+    const completed = await uc.completeFirstLogin(
+      {
+        challenge_token: firstAttempt.challenge_token,
+        otp_code: sentOtpCode,
+        new_password: 'MatKhauMoi2026Strong',
+      },
+      '127.0.0.1'
+    );
+    expect(adminStore.must_change_password).toBe(false);
+    expect(adminStore.email_verified).toBe(true);
+    expect(await verifyAdminJwt(completed.token, secret, 'admin_session')).not.toBeNull();
+
+    // Step 5: Subsequent login with new password grants full session directly without OTP
+    const secondLogin = await uc.loginAdmin(
+      { email: 'quocduy240@gmail.com', password: 'MatKhauMoi2026Strong' },
+      '127.0.0.1'
+    );
+    expect(secondLogin.requires_first_login_verification).toBe(false);
   });
 });

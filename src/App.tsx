@@ -10,6 +10,7 @@ import { RegistrationSection } from './components/RegistrationSection';
 import { BookingLookupPage } from './components/BookingLookupPage';
 import { MobileStickyBar } from './components/MobileStickyBar';
 import { Footer } from './components/Footer';
+import { AdminPortalPage } from './components/admin/AdminPortalPage';
 import { FALLBACK_PUBLIC_BUNDLE } from './data/publicContentFallback';
 import { fetchPublicTourBundle, type PublicTourBundleResponse } from './lib/publicApi';
 
@@ -29,7 +30,7 @@ function parseRoute(pathname: string, search: string) {
 
   if (cleanPath === '/admin' || cleanPath.startsWith('/admin/')) {
     return {
-      view: 'admin_pending' as const,
+      view: 'admin' as const,
       articleSlug: null,
       lookupCode: '',
     };
@@ -163,6 +164,12 @@ export function App() {
   }, []);
 
   const route = parseRoute(currentPath, currentSearch);
+
+  // Standalone /admin console — completely isolated from public header/footer/mobile sticky bar
+  if (route.view === 'admin') {
+    return <AdminPortalPage onNavigatePublic={() => navigate('/', '#top')} />;
+  }
+
   const pinnedAnnouncement =
     bundle.announcements.find((a) => a.is_pinned && a.is_published) ??
     bundle.announcements[0] ??
@@ -183,27 +190,6 @@ export function App() {
             initialCode={route.lookupCode}
             onNavigateHome={() => navigate('/', '#top')}
           />
-        ) : route.view === 'admin_pending' ? (
-          <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-xl mx-auto text-center">
-            <p className="text-xs font-medium text-[#965310] tracking-wide">
-              Khu vực Quản trị Nội bộ
-            </p>
-            <h1 className="mt-2 font-serif text-3xl font-semibold text-[#2A1E17]">
-              Cổng Quản trị Ban Tổ Chức (/admin)
-            </h1>
-            <p className="mt-3 text-sm text-[#57473D] leading-relaxed">
-              Hệ thống xác thực Google Gmail OAuth, phân quyền SuperAdmin/Admin và các API quản trị
-              đã sẵn sàng ở tầng backend. Giao diện bảng điều khiển /admin sẽ được hoàn thiện ở Giai
-              đoạn 3.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate('/', '#top')}
-              className="mt-6 px-5 py-2.5 min-h-[44px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] transition-colors"
-            >
-              Về trang chủ Đường Về Đất Phật
-            </button>
-          </section>
         ) : (
           <>
             <HeroSection

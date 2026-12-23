@@ -11,6 +11,8 @@
     "db:init": "wrangler d1 execute duongvedatphatorg2026-db --remote --file=./schema.sql",
     "db:init:v3": "wrangler d1 execute duongvedatphatorg2026-db --remote --file=./schema_v3_additions.sql",
     "db:seed": "wrangler d1 execute duongvedatphatorg2026-db --remote --file=./seed.sql",
+    "db:seed:v3": "wrangler d1 execute duongvedatphatorg2026-db --remote --file=./seed_v3.sql",
+    "cf:go-live": "bash ./scripts/migrate-cloudflare.sh",
     "test": "vitest run",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

@@ -957,7 +957,49 @@ export class AdminUseCases {
   ) {
     const tour = await this.tourRepo.getPrimaryTour();
     if (!tour) throw new DomainError('Không tìm thấy tour.', 404);
-    await this.tourRepo.updateTourPolicyAndConfig(tour.id, patch);
+
+    const sanitizedPatch: {
+      max_seats?: number;
+      inclusions?: string[];
+      exclusions?: string[];
+      deposit_policy_markdown?: string;
+    } = {};
+
+    if (patch.max_seats !== undefined) {
+      const seats = Math.floor(Number(patch.max_seats));
+      if (!Number.isSafeInteger(seats) || seats < 1 || seats > 500) {
+        throw new DomainError('Số ghế tối đa của đoàn phải từ 1 đến 500.', 400);
+      }
+      sanitizedPatch.max_seats = seats;
+    }
+
+    if (patch.inclusions !== undefined) {
+      if (!Array.isArray(patch.inclusions)) {
+        throw new DomainError('Danh sách mục bao gồm không hợp lệ.', 400);
+      }
+      sanitizedPatch.inclusions = patch.inclusions
+        .map((item) => String(item ?? '').trim().slice(0, 300))
+        .filter(Boolean)
+        .slice(0, 40);
+    }
+
+    if (patch.exclusions !== undefined) {
+      if (!Array.isArray(patch.exclusions)) {
+        throw new DomainError('Danh sách mục chưa bao gồm không hợp lệ.', 400);
+      }
+      sanitizedPatch.exclusions = patch.exclusions
+        .map((item) => String(item ?? '').trim().slice(0, 300))
+        .filter(Boolean)
+        .slice(0, 40);
+    }
+
+    if (patch.deposit_policy_markdown !== undefined) {
+      sanitizedPatch.deposit_policy_markdown = String(patch.deposit_policy_markdown ?? '')
+        .trim()
+        .slice(0, 5000);
+    }
+
+    await this.tourRepo.updateTourPolicyAndConfig(tour.id, sanitizedPatch);
     await Promise.all([
       this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
       this.adminRepo.appendAuditLog({
@@ -965,7 +1007,7 @@ export class AdminUseCases {
         action: 'UPDATE_TOUR_CONFIG',
         target_type: 'tour',
         target_id: tour.id,
-        metadata_json: JSON.stringify({ max_seats: patch.max_seats }),
+        metadata_json: JSON.stringify({ max_seats: sanitizedPatch.max_seats }),
         ip_address: remoteIp,
       }),
     ]);

@@ -47,8 +47,11 @@ export type AdminLoginResponse =
 export interface AdminPilgrimWithValidity extends PilgrimEntity {
   passport_validity: {
     isValid: boolean;
-    status: string;
+    status: 'missing' | 'valid' | 'expiring_soon' | 'invalid_format';
     message: string;
+    requiredMinExpiryDate: string;
+    daysRemainingFromDeparture: number | null;
+    reason?: string;
   };
 }
 

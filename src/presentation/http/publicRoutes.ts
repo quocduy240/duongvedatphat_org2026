@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { GenerateVietQrUseCase } from '../../application/paymentUseCases';
 import { DomainError, PublicUseCases } from '../../application/publicUseCases';
+import type { CachePort, StoragePort } from '../../domain/repositories';
+import { resolveSafePublicMediaPath } from '../../domain/rules';
 import type { WorkerAppEnv } from './types';
 
 function getClientIp(request: Request): string | null {
@@ -13,9 +15,49 @@ function getClientIp(request: Request): string | null {
 
 export function createPublicRoutes(
   buildUseCases: (env: WorkerAppEnv['Bindings']) => PublicUseCases,
-  buildVietQrUseCase: (env: WorkerAppEnv['Bindings']) => GenerateVietQrUseCase
+  buildVietQrUseCase: (env: WorkerAppEnv['Bindings']) => GenerateVietQrUseCase,
+  buildCache: (env: WorkerAppEnv['Bindings']) => CachePort,
+  buildStorage: (env: WorkerAppEnv['Bindings']) => StoragePort
 ) {
   const app = new Hono<WorkerAppEnv>();
+
+  app.get('/media/*', async (c) => {
+    const pathname = new URL(c.req.url).pathname;
+    const prefix = '/api/v1/public/media/';
+    const rawSubpath = pathname.startsWith(prefix)
+      ? decodeURIComponent(pathname.slice(prefix.length))
+      : '';
+    const resolved = resolveSafePublicMediaPath(rawSubpath);
+    if (!resolved) {
+      return c.json({ success: false, error: 'Tài nguyên không hợp lệ.' }, 404);
+    }
+
+    const storage = buildStorage(c.env);
+    const r2Object = await storage.getObject(resolved.r2Key);
+    if (r2Object && r2Object.body) {
+      const headers = new Headers();
+      headers.set('Content-Type', r2Object.contentType || resolved.contentType);
+      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      headers.set('X-Content-Type-Options', 'nosniff');
+      if (r2Object.etag) {
+        headers.set('ETag', r2Object.etag);
+      }
+      return new Response(r2Object.body, { status: 200, headers });
+    }
+
+    // Fallback to static ASSETS bundle if R2 objects have not yet been uploaded
+    const fallbackUrl = new URL(resolved.fallbackAssetPath, c.req.url);
+    const assetResponse = await c.env.ASSETS.fetch(new Request(fallbackUrl.toString(), { method: 'GET' }));
+    if (assetResponse.ok) {
+      const headers = new Headers(assetResponse.headers);
+      headers.set('Content-Type', resolved.contentType);
+      headers.set('Cache-Control', 'public, max-age=86400');
+      headers.set('X-Content-Type-Options', 'nosniff');
+      return new Response(assetResponse.body, { status: 200, headers });
+    }
+
+    return c.json({ success: false, error: 'Không tìm thấy tệp phương tiện.' }, 404);
+  });
 
   app.get('/tour', async (c) => {
     const uc = buildUseCases(c.env);
@@ -85,6 +127,13 @@ export function createPublicRoutes(
   });
 
   app.get('/bookings/vietqr', async (c) => {
+    const cache = buildCache(c.env);
+    const ip = getClientIp(c.req.raw) ?? 'unknown';
+    const rl = await cache.checkRateLimit(`vietqr:${ip}`, 15, 300);
+    if (!rl.allowed) {
+      throw new DomainError('Bạn đã yêu cầu tạo mã VietQR quá nhiều lần. Vui lòng thử lại sau ít phút.', 429);
+    }
+
     const vietQrUc = buildVietQrUseCase(c.env);
     const code = c.req.query('code') ?? '';
     const phone = c.req.query('phone') ?? '';

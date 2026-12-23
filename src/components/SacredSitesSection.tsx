@@ -1,26 +1,26 @@
 import { useState, useEffect } from 'react';
 import { ArrowRight, BookOpen, MapPin, PlayCircle, X } from 'lucide-react';
-import {
-  ROUTE_STOPS,
-  SACRED_SITES,
-  SITE_INFO,
-  type SacredSite,
-} from '../data/pilgrimageData';
+import type { HolySiteEntity } from '../domain/entities';
+import { ROUTE_STOPS, SITE_INFO } from '../data/pilgrimageData';
+import { FALLBACK_PUBLIC_BUNDLE } from '../data/publicContentFallback';
 import type { PublicArticleSummary } from '../lib/publicApi';
 import { DharmaDivider, ResilientImage } from './BuddhistMotifs';
 
 interface SacredSitesSectionProps {
+  holySites: HolySiteEntity[];
   articles: PublicArticleSummary[];
-  onSelectSiteItinerary: (siteId: string) => void;
+  onSelectSiteItinerary: (siteCode: string) => void;
   onOpenArticle: (slug: string) => void;
 }
 
 export function SacredSitesSection({
+  holySites,
   articles,
   onSelectSiteItinerary,
   onOpenArticle,
 }: SacredSitesSectionProps) {
-  const [activeSite, setActiveSite] = useState<SacredSite | null>(null);
+  const sites = holySites.length > 0 ? holySites : FALLBACK_PUBLIC_BUNDLE.holy_sites;
+  const [activeSite, setActiveSite] = useState<HolySiteEntity | null>(null);
 
   useEffect(() => {
     if (!activeSite) return;
@@ -37,7 +37,7 @@ export function SacredSitesSection({
   }, [activeSite]);
 
   const relatedArticles = activeSite
-    ? articles.filter((a) => a.linked_holy_site_code === activeSite.id)
+    ? articles.filter((a) => a.linked_holy_site_code === activeSite.code)
     : [];
 
   return (
@@ -62,10 +62,11 @@ export function SacredSitesSection({
 
         {/* 2x2 Curatorial Grid of the Four Sacred Sites */}
         <div className="mt-10 sm:mt-12 grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-10">
-          {SACRED_SITES.map((site) => {
+          {sites.map((site) => {
             const siteArticlesCount = articles.filter(
-              (a) => a.linked_holy_site_code === site.id
+              (a) => a.linked_holy_site_code === site.code
             ).length;
+            const orderLabel = String(site.sort_order).padStart(2, '0');
 
             return (
               <article
@@ -74,15 +75,15 @@ export function SacredSitesSection({
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-[#EBE2D3]">
                   <ResilientImage
-                    src={site.image}
-                    alt={site.imageAlt}
+                    src={site.image_url}
+                    alt={site.image_alt}
                     fallbackTitle={site.name}
                     className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
                   <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#2A1E17]/65 to-transparent pointer-events-none" />
                   <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between text-xs text-[#FAF7F2]">
                     <span className="font-medium tracking-wide">
-                      {site.order} · {site.meaning}
+                      {orderLabel} · {site.meaning}
                     </span>
                     <span className="text-[#FAF7F2]/90">{site.location}</span>
                   </div>
@@ -94,13 +95,13 @@ export function SacredSitesSection({
                       {site.name}
                     </h3>
                     <p className="mt-2.5 text-sm sm:text-[15px] leading-relaxed text-[#57473D]">
-                      {site.shortDesc}
+                      {site.short_desc}
                     </p>
                   </div>
 
                   <div className="mt-5 pt-4 border-t border-[#E4D9C8] flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs text-[#7A6A5F] tabular-nums">
-                      Lịch viếng: {site.itineraryDays}
+                      Lịch viếng: {site.itinerary_days_label}
                       {siteArticlesCount > 0 ? ` · ${siteArticlesCount} tư liệu` : ''}
                     </span>
                     <button
@@ -189,8 +190,8 @@ export function SacredSitesSection({
             {/* Fixed Top Image Header */}
             <div className="relative aspect-[16/9] shrink-0 bg-[#EBE2D3]">
               <ResilientImage
-                src={activeSite.image}
-                alt={activeSite.imageAlt}
+                src={activeSite.image_url}
+                alt={activeSite.image_alt}
                 fallbackTitle={activeSite.name}
                 className="w-full h-full object-cover"
               />
@@ -207,7 +208,8 @@ export function SacredSitesSection({
             {/* Clean Scrollable Body Pane */}
             <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-7">
               <p className="text-xs font-medium text-[#965310]">
-                {activeSite.order} · Thánh tích {activeSite.meaning} · {activeSite.location}
+                {String(activeSite.sort_order).padStart(2, '0')} · Thánh tích {activeSite.meaning} ·{' '}
+                {activeSite.location}
               </p>
               <h3
                 id="sacred-site-modal-title"
@@ -217,15 +219,15 @@ export function SacredSitesSection({
               </h3>
 
               <p className="mt-4 text-sm sm:text-base leading-relaxed text-[#3F2F26]">
-                {activeSite.spiritualNote}
+                {activeSite.spiritual_note}
               </p>
 
               <div className="mt-6 pt-5 border-t border-[#E4D9C8]">
                 <h4 className="text-sm font-semibold text-[#2A1E17]">
-                  Thời khóa chiêm bái trong hành trình ({activeSite.itineraryDays})
+                  Thời khóa chiêm bái trong hành trình ({activeSite.itinerary_days_label})
                 </h4>
                 <ul className="mt-3 space-y-2.5 text-sm text-[#57473D]">
-                  {activeSite.practiceHighlights.map((item) => (
+                  {activeSite.practice_highlights.map((item) => (
                     <li key={item} className="flex items-start gap-2.5">
                       <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#B86B1A] shrink-0" />
                       <span className="leading-relaxed">{item}</span>
@@ -239,7 +241,7 @@ export function SacredSitesSection({
                 <div className="mt-6 pt-5 border-t border-[#E4D9C8]">
                   <h4 className="text-sm font-semibold text-[#2A1E17] flex items-center gap-2">
                     <BookOpen className="w-4 h-4 text-[#965310]" />
-                    <span>Tư liệu & video liên quan về {activeSite.name}</span>
+                    <span>Tư liệu &amp; video liên quan về {activeSite.name}</span>
                   </h4>
                   <ul className="mt-3 divide-y divide-[#E4D9C8]/75 border-y border-[#E4D9C8]/75">
                     {relatedArticles.map((art) => (
@@ -277,9 +279,9 @@ export function SacredSitesSection({
                 <button
                   type="button"
                   onClick={() => {
-                    const siteId = activeSite.id;
+                    const siteCode = activeSite.code;
                     setActiveSite(null);
-                    onSelectSiteItinerary(siteId);
+                    onSelectSiteItinerary(siteCode);
                   }}
                   className="px-5 py-2.5 min-h-[44px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] transition-colors whitespace-nowrap"
                 >

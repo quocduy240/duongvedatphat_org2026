@@ -25,6 +25,34 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          // Strip internal AI Studio planning/history files from production Static Assets
+          const distAiStudio = path.resolve(distDir, 'assets/aistudio');
+          if (fs.existsSync(distAiStudio)) {
+            for (const entry of fs.readdirSync(distAiStudio)) {
+              if (/\.(md|json)$/i.test(entry)) {
+                fs.rmSync(path.join(distAiStudio, entry), {force: true});
+              }
+            }
+          }
+        },
+      },
+      {
+        name: 'dev-public-media-rewrite',
+        configureServer(server): void {
+          server.middlewares.use((req, _res, next) => {
+            const url = req.url ?? '';
+            if (url.startsWith('/api/v1/public/media/images/')) {
+              const filename = url.slice('/api/v1/public/media/images/'.length).split('?')[0];
+              if (/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/i.test(filename)) {
+                req.url = `/src/assets/images/${filename}`;
+              }
+            } else if (
+              url.startsWith('/api/v1/public/media/brochure/Hanh_Huong_An_Do_Nepal_12N_Infographic.pdf')
+            ) {
+              req.url = '/assets/aistudio/Hanh_Huong_An_Do_Nepal_12N_Infographic_fd16399f.pdf';
+            }
+            next();
+          });
         },
       },
     ],

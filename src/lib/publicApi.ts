@@ -88,9 +88,12 @@ export interface LookupBookingResponse {
     dharma_name: string | null;
     passport_expiry: string | null;
     passport_validity: {
-      valid: boolean;
+      isValid: boolean;
       status: 'missing' | 'valid' | 'expiring_soon' | 'invalid_format';
       message: string;
+      requiredMinExpiryDate: string;
+      daysRemainingFromDeparture: number | null;
+      reason?: string;
     };
     india_visa_status: VisaStatus;
     nepal_visa_status: VisaStatus;

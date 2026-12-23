@@ -258,7 +258,7 @@ export const FALLBACK_PUBLIC_BUNDLE = {
     image_alt: s.imageAlt,
   })),
   itinerary_days: ITINERARY_DAYS.map((d, idx) => ({
-    id: d.id,
+    id: `day-${idx}`,
     tour_id: 'tour-dp26',
     day_number: idx,
     day_label: d.dayLabel,
@@ -286,7 +286,7 @@ export function getFallbackArticleBySlug(slug: string): ArticleEntity | null {
 }
 
 export function getDayIdFromDayNumber(dayNumber: number): string {
-  return dayNumber === 0 ? 'pre-departure' : `day-${dayNumber}`;
+  return `day-${dayNumber}`;
 }
 
 export function getDayLabelFromDayNumber(dayNumber: number): string {

@@ -63,9 +63,9 @@ export const SITE_INFO = {
   coordinatorPhoneDisplay: '0388 770 353',
   coordinatorPhoneRaw: '0388770353',
   zaloUrl: 'https://zalo.me/0388770353',
-  pdfUrl: '/assets/aistudio/Hanh_Huong_An_Do_Nepal_12N_Infographic_fd16399f.pdf',
-  heroImage: '/src/assets/images/hero_bodh_gaya_sunrise_1798019419353.jpg',
-  gangesImage: '/src/assets/images/journey_ganges_dawn_1798019421781.jpg',
+  pdfUrl: '/api/v1/public/media/brochure/Hanh_Huong_An_Do_Nepal_12N_Infographic.pdf',
+  heroImage: '/api/v1/public/media/images/hero_bodh_gaya_sunrise_1798019419353.jpg',
+  gangesImage: '/api/v1/public/media/images/journey_ganges_dawn_1798019421781.jpg',
 };
 
 export const OVERVIEW_PILLARS = [
@@ -109,7 +109,7 @@ export const SACRED_SITES: SacredSite[] = [
       'Trọn Ngày 11 tự do tu tập, tĩnh tâm chiêm bái tại Bồ Đề Đạo Tràng.',
     ],
     itineraryDays: 'Ngày 1, Ngày 2, Ngày 3 & Ngày 11',
-    image: '/src/assets/images/site_bodh_gaya_1798019419575.jpg',
+    image: '/api/v1/public/media/images/site_bodh_gaya_1798019419575.jpg',
     imageAlt: 'Đại tháp Mahabodhi và cội Bồ Đề thiêng tại Bồ Đề Đạo Tràng, Ấn Độ',
   },
   {
@@ -128,7 +128,7 @@ export const SACRED_SITES: SacredSite[] = [
       'Kết hợp đi thuyền ngắm bình minh thanh tịnh trên dòng sông Hằng vào rạng sáng Ngày 10.',
     ],
     itineraryDays: 'Ngày 9 & Ngày 10',
-    image: '/src/assets/images/site_sarnath_stupa_1798019418380.jpg',
+    image: '/api/v1/public/media/images/site_sarnath_stupa_1798019418380.jpg',
     imageAlt: 'Đại tháp Dhamek tại Vườn Lộc Uyển, Sarnath, Ấn Độ',
   },
   {
@@ -147,7 +147,7 @@ export const SACRED_SITES: SacredSite[] = [
       'Nghỉ đêm an tịnh tại chùa Linh Sơn Kushinagar.',
     ],
     itineraryDays: 'Ngày 5 & Ngày 6',
-    image: '/src/assets/images/site_kushinagar_nirvana_1798019421114.jpg',
+    image: '/api/v1/public/media/images/site_kushinagar_nirvana_1798019421114.jpg',
     imageAlt: 'Tôn tượng Đức Phật nhập Niết Bàn tại Câu Thi Na, Ấn Độ',
   },
   {
@@ -166,7 +166,7 @@ export const SACRED_SITES: SacredSite[] = [
       'Chiêm bái Tháp thờ Xá Lợi Phật tại Nepal trước khi xuất cảnh trở lại Ấn Độ.',
     ],
     itineraryDays: 'Ngày 6, Ngày 7 & Ngày 8',
-    image: '/src/assets/images/site_lumbini_mayadevi_1798019420477.jpg',
+    image: '/api/v1/public/media/images/site_lumbini_mayadevi_1798019420477.jpg',
     imageAlt: 'Đền Maya Devi soi bóng xuống hồ Puskarini tại Lâm Tỳ Ni, Nepal',
   },
 ];

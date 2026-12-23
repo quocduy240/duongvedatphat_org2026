@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, FileText, PlayCircle } from 'lucide-react';
-import {
-  ITINERARY_DAYS,
-  SITE_INFO,
-  type ItineraryRegion,
-} from '../data/pilgrimageData';
-import { getDayIdFromDayNumber } from '../data/publicContentFallback';
+import type { ItineraryDayEntity } from '../domain/entities';
+import { SITE_INFO, type ItineraryRegion } from '../data/pilgrimageData';
+import { FALLBACK_PUBLIC_BUNDLE } from '../data/publicContentFallback';
 import type { PublicArticleSummary } from '../lib/publicApi';
 
 interface ItinerarySectionProps {
+  itineraryDays: ItineraryDayEntity[];
   focusedSiteId: string | null;
   focusedDayNumber: number | null;
   articles: PublicArticleSummary[];
@@ -26,6 +24,7 @@ const REGION_FILTERS: { id: ItineraryRegion; label: string }[] = [
 ];
 
 export function ItinerarySection({
+  itineraryDays,
   focusedSiteId,
   focusedDayNumber,
   articles,
@@ -34,48 +33,46 @@ export function ItinerarySection({
   onClearFocusedDay,
   onOpenArticle,
 }: ItinerarySectionProps) {
+  const days = itineraryDays.length > 0 ? itineraryDays : FALLBACK_PUBLIC_BUNDLE.itinerary_days;
   const [regionFilter, setRegionFilter] = useState<ItineraryRegion>('all');
-  const [expandedIds, setExpandedIds] = useState<string[]>([
-    'pre-departure',
-    'day-1',
-    'day-2',
-  ]);
+  const [expandedDayNumbers, setExpandedDayNumbers] = useState<number[]>([0, 1, 2]);
 
   useEffect(() => {
     if (!focusedSiteId) return;
     setRegionFilter('all');
-    const matchingDays = ITINERARY_DAYS.filter(
-      (d) => d.highlightSiteId === focusedSiteId
-    ).map((d) => d.id);
-    if (matchingDays.length > 0) {
-      setExpandedIds(matchingDays);
+    const matchingNumbers = days
+      .filter((d) => d.highlight_site_code === focusedSiteId)
+      .map((d) => d.day_number);
+    if (matchingNumbers.length > 0) {
+      setExpandedDayNumbers(matchingNumbers);
     }
-  }, [focusedSiteId]);
+  }, [focusedSiteId, days]);
 
   useEffect(() => {
     if (focusedDayNumber === null) return;
     setRegionFilter('all');
-    const targetId = getDayIdFromDayNumber(focusedDayNumber);
-    setExpandedIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
+    setExpandedDayNumbers((prev) =>
+      prev.includes(focusedDayNumber) ? prev : [...prev, focusedDayNumber]
+    );
     requestAnimationFrame(() => {
-      const el = document.getElementById(`itinerary-${targetId}`);
+      const el = document.getElementById(`itinerary-day-${focusedDayNumber}`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }, [focusedDayNumber]);
 
-  const filteredDays = ITINERARY_DAYS.filter((day) =>
+  const filteredDays = days.filter((day) =>
     regionFilter === 'all' ? true : day.region === regionFilter
   );
 
   const allExpanded =
     filteredDays.length > 0 &&
-    filteredDays.every((day) => expandedIds.includes(day.id));
+    filteredDays.every((day) => expandedDayNumbers.includes(day.day_number));
 
-  const toggleDay = (id: string) => {
+  const toggleDay = (dayNumber: number) => {
     if (focusedSiteId) onClearFocusedSite();
     if (focusedDayNumber !== null) onClearFocusedDay();
-    setExpandedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    setExpandedDayNumbers((prev) =>
+      prev.includes(dayNumber) ? prev.filter((item) => item !== dayNumber) : [...prev, dayNumber]
     );
   };
 
@@ -83,19 +80,21 @@ export function ItinerarySection({
     if (focusedSiteId) onClearFocusedSite();
     if (focusedDayNumber !== null) onClearFocusedDay();
     if (allExpanded) {
-      setExpandedIds([]);
+      setExpandedDayNumbers([]);
     } else {
-      setExpandedIds(filteredDays.map((d) => d.id));
+      setExpandedDayNumbers(filteredDays.map((d) => d.day_number));
     }
   };
 
-  const jumpToDay = (id: string) => {
+  const jumpToDay = (dayNumber: number) => {
     if (focusedSiteId) onClearFocusedSite();
     if (focusedDayNumber !== null) onClearFocusedDay();
     setRegionFilter('all');
-    setExpandedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setExpandedDayNumbers((prev) =>
+      prev.includes(dayNumber) ? prev : [...prev, dayNumber]
+    );
     requestAnimationFrame(() => {
-      const el = document.getElementById(`itinerary-${id}`);
+      const el = document.getElementById(`itinerary-day-${dayNumber}`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
@@ -158,11 +157,11 @@ export function ItinerarySection({
                     if (focusedSiteId) onClearFocusedSite();
                     if (focusedDayNumber !== null) onClearFocusedDay();
                     setRegionFilter(tab.id);
-                    const nextDays = ITINERARY_DAYS.filter((d) =>
+                    const nextDays = days.filter((d) =>
                       tab.id === 'all' ? true : d.region === tab.id
                     );
                     if (tab.id !== 'all') {
-                      setExpandedIds(nextDays.map((d) => d.id));
+                      setExpandedDayNumbers(nextDays.map((d) => d.day_number));
                     }
                   }}
                   className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
@@ -182,20 +181,20 @@ export function ItinerarySection({
             aria-label="Chọn nhanh từng ngày"
             className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
           >
-            {ITINERARY_DAYS.map((day) => {
-              const isOpen = expandedIds.includes(day.id);
+            {days.map((day) => {
+              const isOpen = expandedDayNumbers.includes(day.day_number);
               return (
                 <button
                   key={day.id}
                   type="button"
-                  onClick={() => jumpToDay(day.id)}
+                  onClick={() => jumpToDay(day.day_number)}
                   className={`px-3 py-2 min-h-[40px] rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
                     isOpen
                       ? 'border-[#6E2220] bg-[#6E2220] text-[#FAF7F2]'
                       : 'border-[#E4D9C8] bg-[#FAF7F2] text-[#57473D] hover:border-[#B86B1A] hover:text-[#2A1E17]'
                   }`}
                 >
-                  {day.dayLabel}
+                  {day.day_label}
                 </button>
               );
             })}
@@ -205,19 +204,18 @@ export function ItinerarySection({
         {/* Vertical Timeline List */}
         <div className="mt-8 divide-y divide-[#E4D9C8] border-y border-[#E4D9C8]">
           {filteredDays.map((day) => {
-            const dayNumber = ITINERARY_DAYS.findIndex((d) => d.id === day.id);
-            const isOpen = expandedIds.includes(day.id);
+            const isOpen = expandedDayNumbers.includes(day.day_number);
             const isHighlighted =
-              (focusedSiteId !== null && day.highlightSiteId === focusedSiteId) ||
-              (focusedDayNumber !== null && focusedDayNumber === dayNumber);
+              (focusedSiteId !== null && day.highlight_site_code === focusedSiteId) ||
+              (focusedDayNumber !== null && focusedDayNumber === day.day_number);
             const dayArticles = articles.filter((a) =>
-              a.linked_day_numbers.includes(dayNumber)
+              a.linked_day_numbers.includes(day.day_number)
             );
 
             return (
               <article
                 key={day.id}
-                id={`itinerary-${day.id}`}
+                id={`itinerary-day-${day.day_number}`}
                 className={`scroll-mt-24 transition-colors duration-200 ${
                   isHighlighted ? 'bg-[#F2EBE0]/80' : 'bg-transparent'
                 }`}
@@ -225,31 +223,31 @@ export function ItinerarySection({
                 <button
                   type="button"
                   aria-expanded={isOpen}
-                  onClick={() => toggleDay(day.id)}
+                  onClick={() => toggleDay(day.day_number)}
                   className="w-full py-5 sm:py-6 px-2 sm:px-4 text-left flex items-start justify-between gap-4 hover:bg-[#F2EBE0]/45 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B86B1A]"
                 >
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 flex-1 min-w-0">
                     {/* Day & Date Column */}
                     <div className="md:col-span-3 flex flex-row md:flex-col items-baseline md:items-start gap-2 md:gap-0.5 tabular-nums">
                       <span className="font-serif text-xl sm:text-2xl font-semibold text-[#6E2220]">
-                        {day.dayLabel}
+                        {day.day_label}
                       </span>
                       <span className="text-xs sm:text-sm text-[#7A6A5F]">
-                        {day.dateLabel} · {day.weekday}
+                        {day.date_label} · {day.weekday}
                       </span>
                     </div>
 
                     {/* Title & Quiet Metadata Column */}
                     <div className="md:col-span-9 min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#965310] font-medium">
-                        <span>{day.locationTag}</span>
-                        {day.distanceOrRoute && (
+                        <span>{day.location_tag}</span>
+                        {day.distance_or_route && (
                           <>
                             <span aria-hidden="true" className="text-[#C9963B]">
                               ·
                             </span>
                             <span className="tabular-nums text-[#7A6A5F]">
-                              {day.distanceOrRoute}
+                              {day.distance_or_route}
                             </span>
                           </>
                         )}
@@ -306,7 +304,7 @@ export function ItinerarySection({
                     </ol>
 
                     {/* Optional Quiet Logistics Footnote */}
-                    {(day.accommodation || day.mealNote || day.footnote) && (
+                    {(day.accommodation || day.meal_note || day.footnote) && (
                       <div className="mt-5 pt-3.5 border-t border-[#E4D9C8]/70 flex flex-col gap-1.5 text-xs sm:text-sm text-[#57473D]">
                         {day.accommodation && (
                           <p>
@@ -314,10 +312,10 @@ export function ItinerarySection({
                             {day.accommodation}
                           </p>
                         )}
-                        {day.mealNote && (
+                        {day.meal_note && (
                           <p>
                             <span className="font-semibold text-[#2A1E17]">Ẩm thực: </span>
-                            {day.mealNote}
+                            {day.meal_note}
                           </p>
                         )}
                         {day.footnote && (
@@ -333,7 +331,7 @@ export function ItinerarySection({
                     {dayArticles.length > 0 && (
                       <div className="mt-4 pt-3.5 border-t border-[#E4D9C8]/70">
                         <p className="text-xs font-medium text-[#965310] mb-2">
-                          Cẩm nang & video tìm hiểu trước chặng này:
+                          Cẩm nang &amp; video tìm hiểu trước chặng này:
                         </p>
                         <div className="flex flex-col gap-1.5">
                           {dayArticles.map((art) => (

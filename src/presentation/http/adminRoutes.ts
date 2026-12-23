@@ -317,7 +317,10 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
     headers.set('Content-Type', object.contentType || doc.mime_type);
     headers.set('Cache-Control', 'no-store, private');
     headers.set('X-Content-Type-Options', 'nosniff');
-    headers.set('Content-Disposition', `inline; filename="${doc.original_filename}"`);
+    const safeHeaderFilename =
+      (doc.original_filename || 'document').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) ||
+      'document';
+    headers.set('Content-Disposition', `inline; filename="${safeHeaderFilename}"`);
     return new Response(object.body, { headers });
   });
 

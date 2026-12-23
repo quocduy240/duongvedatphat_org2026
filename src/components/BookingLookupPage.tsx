@@ -383,12 +383,14 @@ export function BookingLookupPage({
                     </div>
                     <p
                       className={`text-xs flex items-center gap-1.5 ${
-                        p.passport_validity.status === 'expiring_soon'
+                        p.passport_validity.status === 'expiring_soon' ||
+                        p.passport_validity.status === 'invalid_format'
                           ? 'text-[#6E2220] font-medium'
                           : 'text-[#57473D]'
                       }`}
                     >
-                      {p.passport_validity.status === 'expiring_soon' && (
+                      {(p.passport_validity.status === 'expiring_soon' ||
+                        p.passport_validity.status === 'invalid_format') && (
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       )}
                       <span>Hộ chiếu: {p.passport_validity.message}</span>

@@ -7,9 +7,11 @@ import {
   Play,
   X,
 } from 'lucide-react';
-import type { ArticleCategory, ArticleEntity } from '../domain/entities';
-import { SACRED_SITES } from '../data/pilgrimageData';
-import { getDayLabelFromDayNumber } from '../data/publicContentFallback';
+import type { ArticleCategory, ArticleEntity, HolySiteEntity } from '../domain/entities';
+import {
+  FALLBACK_PUBLIC_BUNDLE,
+  getDayLabelFromDayNumber,
+} from '../data/publicContentFallback';
 import {
   fetchPublicArticleBySlug,
   getArticleCategoryLabel,
@@ -18,6 +20,7 @@ import {
 import { LotusMark } from './BuddhistMotifs';
 
 interface CamNangSectionProps {
+  holySites: HolySiteEntity[];
   articles: PublicArticleSummary[];
   activeArticleSlug: string | null;
   onOpenArticle: (slug: string) => void;
@@ -116,6 +119,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
 }
 
 export function CamNangSection({
+  holySites,
   articles,
   activeArticleSlug,
   onOpenArticle,
@@ -123,6 +127,7 @@ export function CamNangSection({
   onJumpToDay,
   onJumpToSite,
 }: CamNangSectionProps) {
+  const sites = holySites.length > 0 ? holySites : FALLBACK_PUBLIC_BUNDLE.holy_sites;
   const [activeCategory, setActiveCategory] = useState<'all' | ArticleCategory>('all');
   const [loadedArticle, setLoadedArticle] = useState<ArticleEntity | null>(null);
   const [loadingArticle, setLoadingArticle] = useState(false);
@@ -169,7 +174,7 @@ export function CamNangSection({
   }, [activeArticleSlug, onCloseArticle]);
 
   const linkedSite = loadedArticle?.linked_holy_site_code
-    ? SACRED_SITES.find((s) => s.id === loadedArticle.linked_holy_site_code) ?? null
+    ? sites.find((s) => s.code === loadedArticle.linked_holy_site_code) ?? null
     : null;
 
   return (
@@ -226,7 +231,7 @@ export function CamNangSection({
         <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 lg:gap-8">
           {filteredArticles.map((art) => {
             const site = art.linked_holy_site_code
-              ? SACRED_SITES.find((s) => s.id === art.linked_holy_site_code)
+              ? sites.find((s) => s.code === art.linked_holy_site_code)
               : null;
 
             return (
@@ -422,7 +427,7 @@ export function CamNangSection({
                             type="button"
                             onClick={() => {
                               onCloseArticle();
-                              onJumpToSite(linkedSite.id);
+                              onJumpToSite(linkedSite.code);
                             }}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md border border-[#C9963B]/70 bg-[#F2EBE0]/65 text-xs sm:text-sm font-medium text-[#2A1E17] hover:bg-[#F2EBE0] transition-colors"
                           >

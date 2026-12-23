@@ -10,6 +10,7 @@ import {
   generateBookingCode,
   isValidVietnamesePhone,
   normalizeVietnamesePhone,
+  resolveSafePublicMediaPath,
   sanitizeCsvCell,
 } from '../domain/rules';
 import {
@@ -109,18 +110,51 @@ describe('Domain Rules — 6-Month Passport Validity', () => {
   it('enforces exact 6-month expiry from 2026-10-20 departure (min 2027-04-20)', () => {
     const validExact = checkPassportValidity6Months('2027-04-20', '2026-10-20');
     expect(validExact.isValid).toBe(true);
+    expect(validExact.status).toBe('valid');
+    expect(validExact.message).toContain('2027-04-20');
     expect(validExact.requiredMinExpiryDate).toBe('2027-04-20');
 
     const invalidOneDayShort = checkPassportValidity6Months('2027-04-19', '2026-10-20');
     expect(invalidOneDayShort.isValid).toBe(false);
+    expect(invalidOneDayShort.status).toBe('expiring_soon');
     expect(invalidOneDayShort.requiredMinExpiryDate).toBe('2027-04-20');
     expect(invalidOneDayShort.reason).toContain('2027-04-20');
+    expect(invalidOneDayShort.message).toContain('2027-04-20');
 
     const missing = checkPassportValidity6Months(null, '2026-10-20');
     expect(missing.isValid).toBe(false);
+    expect(missing.status).toBe('missing');
+    expect(missing.message.length).toBeGreaterThan(0);
 
     const impossibleDate = checkPassportValidity6Months('2027-02-30', '2026-10-20');
     expect(impossibleDate.isValid).toBe(false);
+    expect(impossibleDate.status).toBe('invalid_format');
+    expect(impossibleDate.message.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Domain Rules — R2 Public Media Path Guard', () => {
+  it('allowlists public images & brochure PDF and blocks kyc/backups/traversal', () => {
+    expect(resolveSafePublicMediaPath('images/site_bodh_gaya_1798019419575.jpg')).toEqual({
+      r2Key: 'public/images/site_bodh_gaya_1798019419575.jpg',
+      contentType: 'image/jpeg',
+      fallbackAssetPath: '/src/assets/images/site_bodh_gaya_1798019419575.jpg',
+    });
+
+    expect(
+      resolveSafePublicMediaPath('brochure/Hanh_Huong_An_Do_Nepal_12N_Infographic.pdf')
+    ).toEqual({
+      r2Key: 'public/brochure/Hanh_Huong_An_Do_Nepal_12N_Infographic.pdf',
+      contentType: 'application/pdf',
+      fallbackAssetPath:
+        '/assets/aistudio/Hanh_Huong_An_Do_Nepal_12N_Infographic_fd16399f.pdf',
+    });
+
+    expect(resolveSafePublicMediaPath('kyc/booking-1/passport.jpg')).toBeNull();
+    expect(resolveSafePublicMediaPath('backups/2026-04-01.json.gz')).toBeNull();
+    expect(resolveSafePublicMediaPath('images/../kyc/secret.jpg')).toBeNull();
+    expect(resolveSafePublicMediaPath('../wrangler.toml')).toBeNull();
+    expect(resolveSafePublicMediaPath('images/evil.svg')).toBeNull();
   });
 });
 

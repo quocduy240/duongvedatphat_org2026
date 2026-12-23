@@ -56,8 +56,12 @@ export function calculateRemainingSeats(
   };
 }
 
+export type PassportValidityStatus = 'missing' | 'valid' | 'expiring_soon' | 'invalid_format';
+
 export interface PassportValidityResult {
   isValid: boolean;
+  status: PassportValidityStatus;
+  message: string;
   requiredMinExpiryDate: string;
   daysRemainingFromDeparture: number | null;
   reason?: string;
@@ -94,21 +98,27 @@ export function checkPassportValidity6Months(
   const requiredMinExpiryDate = minExpiryUtc.toISOString().slice(0, 10);
 
   if (!passportExpiryIso || !passportExpiryIso.trim()) {
+    const msg = 'Chưa cập nhật ngày hết hạn hộ chiếu.';
     return {
       isValid: false,
+      status: 'missing',
+      message: msg,
       requiredMinExpiryDate,
       daysRemainingFromDeparture: null,
-      reason: 'Chưa cập nhật ngày hết hạn hộ chiếu.',
+      reason: msg,
     };
   }
 
   const expMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(passportExpiryIso.trim());
   if (!expMatch) {
+    const msg = 'Định dạng ngày hết hạn hộ chiếu không hợp lệ (YYYY-MM-DD).';
     return {
       isValid: false,
+      status: 'invalid_format',
+      message: msg,
       requiredMinExpiryDate,
       daysRemainingFromDeparture: null,
-      reason: 'Định dạng ngày hết hạn hộ chiếu không hợp lệ (YYYY-MM-DD).',
+      reason: msg,
     };
   }
 
@@ -122,11 +132,14 @@ export function checkPassportValidity6Months(
     expiryUtc.getUTCMonth() !== expMonth ||
     expiryUtc.getUTCDate() !== expDay
   ) {
+    const msg = 'Ngày hết hạn hộ chiếu không tồn tại trên lịch.';
     return {
       isValid: false,
+      status: 'invalid_format',
+      message: msg,
       requiredMinExpiryDate,
       daysRemainingFromDeparture: null,
-      reason: 'Ngày hết hạn hộ chiếu không tồn tại trên lịch.',
+      reason: msg,
     };
   }
 
@@ -136,16 +149,21 @@ export function checkPassportValidity6Months(
   );
 
   if (expiryUtc.getTime() < minExpiryUtc.getTime()) {
+    const msg = `Hộ chiếu phải còn hạn tối thiểu đến ngày ${requiredMinExpiryDate} (đủ 6 tháng kể từ ngày khởi hành).`;
     return {
       isValid: false,
+      status: 'expiring_soon',
+      message: msg,
       requiredMinExpiryDate,
       daysRemainingFromDeparture,
-      reason: `Hộ chiếu phải còn hạn tối thiểu đến ngày ${requiredMinExpiryDate} (đủ 6 tháng kể từ ngày khởi hành).`,
+      reason: msg,
     };
   }
 
   return {
     isValid: true,
+    status: 'valid',
+    message: `Đủ điều kiện xuất nhập cảnh (còn hạn đến ${passportExpiryIso.trim()}).`,
     requiredMinExpiryDate,
     daysRemainingFromDeparture,
   };
@@ -494,4 +512,52 @@ export function maskPassportNumber(passportNumber: string | null | undefined): s
   const cleaned = passportNumber.trim();
   if (cleaned.length <= 4) return '****';
   return `${'*'.repeat(cleaned.length - 4)}${cleaned.slice(-4)}`;
+}
+
+export interface SafePublicMediaResolution {
+  r2Key: string;
+  contentType: string;
+  fallbackAssetPath: string;
+}
+
+const BROCHURE_FALLBACK_MAP: Record<string, string> = {
+  'Hanh_Huong_An_Do_Nepal_12N_Infographic.pdf':
+    '/assets/aistudio/Hanh_Huong_An_Do_Nepal_12N_Infographic_fd16399f.pdf',
+};
+
+/**
+ * Strictly allowlists public R2 media paths (images/* and brochure/*) to prevent
+ * path traversal or unauthorized access to private prefixes such as kyc/ or backups/.
+ */
+export function resolveSafePublicMediaPath(subpath: string): SafePublicMediaResolution | null {
+  const clean = subpath.replace(/^\/+/, '').trim();
+  if (!clean || clean.includes('..') || clean.includes('\\') || clean.includes('\0')) {
+    return null;
+  }
+
+  const imageMatch = /^images\/([a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp))$/i.exec(clean);
+  if (imageMatch) {
+    const filename = imageMatch[1];
+    const ext = imageMatch[2].toLowerCase();
+    const contentType =
+      ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    return {
+      r2Key: `public/images/${filename}`,
+      contentType,
+      fallbackAssetPath: `/src/assets/images/${filename}`,
+    };
+  }
+
+  const brochureMatch = /^brochure\/([a-zA-Z0-9_-]+\.pdf)$/i.exec(clean);
+  if (brochureMatch) {
+    const filename = brochureMatch[1];
+    return {
+      r2Key: `public/brochure/${filename}`,
+      contentType: 'application/pdf',
+      fallbackAssetPath:
+        BROCHURE_FALLBACK_MAP[filename] ?? `/assets/aistudio/${filename}`,
+    };
+  }
+
+  return null;
 }

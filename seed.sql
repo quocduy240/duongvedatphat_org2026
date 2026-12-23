@@ -23,7 +23,7 @@ INSERT OR REPLACE INTO tours (
   '["Vé máy bay quốc tế & nội địa trọn chặng (SGN – CCU – GAY khứ hồi)","Visa Ấn Độ (thời hạn 1 năm) & Visa Nepal","Xe du lịch đưa đón suốt hành trình Ấn Độ & Nepal","Đồ chay Việt Nam thanh tịnh do đoàn tự nấu suốt chuyến đi","Khách sạn & chỗ nghỉ trang nghiêm tại các tự viện","Vé tham quan các Thánh tích & Hướng dẫn viên đồng hành"]',
   '["Phụ thu phòng đơn nếu quý đồng đạo có nhu cầu ở riêng tại khách sạn","Bảo hiểm du lịch cá nhân mở rộng ngoài phạm vi gói đoàn","Chi tiêu mua sắm kỷ niệm, sim điện thoại và tịnh tài cúng dường cá nhân","Tiền bồi dưỡng tùy tâm cho tài xế và nhân sự hỗ trợ địa phương (nếu có)"]',
   'Đợt 1 đặt cọc 15.000.000 VNĐ ngay khi xác nhận giữ chỗ để đoàn xuất vé máy bay và tiến hành hồ sơ Visa Ấn Độ. Đợt 2 hoàn tất 10.000.000 VNĐ chậm nhất trước ngày khởi hành 15 ngày (trước 05/10/2026). Trường hợp cần đổi ngày hoặc hủy vì lý do bất khả kháng, đoàn sẽ hoàn trả tối đa phần chi phí chưa phát sinh thực tế sau khi trừ lệ phí vé máy bay và visa đã xuất theo quy định hãng hàng không và lãnh sự quán.',
-  '/assets/aistudio/Hanh_Huong_An_Do_Nepal_12N_Infographic_fd16399f.pdf',
+  '/api/v1/public/media/brochure/Hanh_Huong_An_Do_Nepal_12N_Infographic.pdf',
   'open',
   '2026-04-01T00:00:00Z'
 );
@@ -39,7 +39,7 @@ INSERT OR REPLACE INTO holy_sites (
   'Tại Kim Cang Tòa dưới tán cội Bồ Đề bên dòng sông Ni Liên Thuyền, Thái tử Tất Đạt Đa sau 49 ngày thiền định đã giác ngộ hoàn toàn, khai mở con đường giải thoát cho muôn loài.',
   '["Đảnh lễ dưới cội Bồ Đề, Kim Cang Tòa và hồ Muchalinda.","Tụng kinh, tọa thiền và kinh hành trang nghiêm quanh Đại tháp Mahabodhi vào buổi tối.","Chiêm bái Khổ Hạnh Lâm (Dungeshwari), tháp Sujata và sông Ni Liên Thuyền.","Trọn Ngày 11 tự do tu tập, tĩnh tâm chiêm bái tại Bồ Đề Đạo Tràng."]',
   'Ngày 1, Ngày 2, Ngày 3 & Ngày 11',
-  '/src/assets/images/site_bodh_gaya_1798019419575.jpg',
+  '/api/v1/public/media/images/site_bodh_gaya_1798019419575.jpg',
   'Đại tháp Mahabodhi và cội Bồ Đề thiêng tại Bồ Đề Đạo Tràng, Ấn Độ'
 ),
 (
@@ -49,7 +49,7 @@ INSERT OR REPLACE INTO holy_sites (
   'Tại tháp Dhamek uy nghi giữa công viên Lộc Uyển tĩnh lặng gần Varanasi, bài pháp Tứ Diệu Đế và Bát Chánh Đạo lần đầu tiên được tuyên thuyết, chính thức hình thành ngôi Tam Bảo giữa thế gian.',
   '["Chiêm bái Đại tháp Dhamek và khu di tích Vườn Lộc Uyển thanh bình.","Kinh hành và ôn niệm bài kinh Chuyển Pháp Luân.","Kết hợp đi thuyền ngắm bình minh thanh tịnh trên dòng sông Hằng vào rạng sáng Ngày 10."]',
   'Ngày 9 & Ngày 10',
-  '/src/assets/images/site_sarnath_stupa_1798019418380.jpg',
+  '/api/v1/public/media/images/site_sarnath_stupa_1798019418380.jpg',
   'Đại tháp Dhamek tại Vườn Lộc Uyển, Sarnath, Ấn Độ'
 ),
 (
@@ -59,7 +59,7 @@ INSERT OR REPLACE INTO holy_sites (
   'Trong dáng nằm an nhiên tự tại của tôn tượng Phật nhập Niết Bàn, mỗi hành giả lắng lòng quán chiếu lời di huấn cuối cùng của Đức Phật: Các pháp hữu vi đều vô thường, hãy tinh tấn chớ phóng dật.',
   '["Đảnh lễ tôn tượng Đức Phật nhập Niết Bàn và trang nghiêm làm lễ dâng y áo cúng dường.","Viếng Đại tháp Ramabhar — nơi làm lễ trà tỳ kim thân Đức Phật.","Nghỉ đêm an tịnh tại chùa Linh Sơn Kushinagar."]',
   'Ngày 5 & Ngày 6',
-  '/src/assets/images/site_kushinagar_nirvana_1798019421114.jpg',
+  '/api/v1/public/media/images/site_kushinagar_nirvana_1798019421114.jpg',
   'Tôn tượng Đức Phật nhập Niết Bàn tại Câu Thi Na, Ấn Độ'
 ),
 (
@@ -69,7 +69,7 @@ INSERT OR REPLACE INTO holy_sites (
   'Nằm dưới chân dãy Hy Mã Lạp Sơn yên bình tại Nepal, vườn Lâm Tỳ Ni mang nguồn năng lượng thanh lương, tinh khôi. Bên hồ thiêng Puskarini và đền Maya Devi, người hành hương như được trở về thuở ban sơ đầy hân hoan.',
   '["Đi bộ chiêm bái 3 giờ trong khu Thánh tích Đản Sinh và đền Maya Devi.","Tham quan thành cổ Ca Tỳ La Vệ (Kapilavastu) và phần mộ vua Tịnh Phạn Vương.","Chiêm bái Tháp thờ Xá Lợi Phật tại Nepal trước khi xuất cảnh trở lại Ấn Độ."]',
   'Ngày 6, Ngày 7 & Ngày 8',
-  '/src/assets/images/site_lumbini_mayadevi_1798019420477.jpg',
+  '/api/v1/public/media/images/site_lumbini_mayadevi_1798019420477.jpg',
   'Đền Maya Devi soi bóng xuống hồ Puskarini tại Lâm Tỳ Ni, Nepal'
 );
 

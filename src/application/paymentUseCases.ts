@@ -24,9 +24,7 @@ import {
   verifyPaymentWebhookRequest,
   type WebhookAuthHeaders,
 } from '../infrastructure/crypto/webhookSignature';
-import { DomainError } from './publicUseCases';
-
-const PUBLIC_TOUR_CACHE_KEY = 'public:tour:bundle:v1';
+import { DomainError, PUBLIC_TOUR_CACHE_KEY } from './publicUseCases';
 
 function formatVnd(amount: number): string {
   return `${Math.round(amount).toLocaleString('vi-VN')} VNĐ`;

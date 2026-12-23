@@ -243,7 +243,15 @@ app.get('/auth/callback/', handleGoogleOAuthCallback);
 app.get('/api/v1/admin/auth/google/callback', handleGoogleOAuthCallback);
 app.get('/api/v1/admin/auth/google/callback/', handleGoogleOAuthCallback);
 
-app.route('/api/v1/public', createPublicRoutes(buildPublicUseCases, buildVietQrUseCase));
+app.route(
+  '/api/v1/public',
+  createPublicRoutes(
+    buildPublicUseCases,
+    buildVietQrUseCase,
+    (env) => new KvCacheAdapter(env.KV),
+    (env) => new R2StorageAdapter(env.R2)
+  )
+);
 app.route('/api/v1/webhooks', createWebhookRoutes(buildPaymentWebhookUseCase));
 app.route(
   '/api/v1/admin',
@@ -259,8 +267,13 @@ app.all('/api/*', (c) =>
   c.json({ success: false, error: 'Đường dẫn API không tồn tại.' }, 404)
 );
 
-// Serve SPA static assets & attach CSP security headers
+// Serve SPA static assets & attach CSP security headers (block internal planning docs)
 app.all('*', async (c) => {
+  const pathname = new URL(c.req.url).pathname;
+  if (/^\/assets\/aistudio\/.+\.(md|json)$/i.test(pathname)) {
+    return c.text('Not Found', 404);
+  }
+
   const assetResponse = await c.env.ASSETS.fetch(c.req.raw);
   const headers = new Headers(assetResponse.headers);
   applySecurityHeaders(headers);

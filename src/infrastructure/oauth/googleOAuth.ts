@@ -71,7 +71,7 @@ export function buildOAuthStateCookie(nonce: string, isHttps: boolean): string {
     'Max-Age=600',
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None');
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
   } else {
     attrs.push('SameSite=Lax');
   }
@@ -86,7 +86,7 @@ export function buildClearOAuthStateCookie(isHttps: boolean): string {
     'Max-Age=0',
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None');
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
   } else {
     attrs.push('SameSite=Lax');
   }

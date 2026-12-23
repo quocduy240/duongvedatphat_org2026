@@ -168,7 +168,7 @@ export function buildAdminSessionCookie(
     `Max-Age=${maxAgeSeconds}`,
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None');
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
   } else {
     attrs.push('SameSite=Lax');
   }
@@ -183,7 +183,7 @@ export function buildClearAdminSessionCookie(isHttps: boolean): string {
     'Max-Age=0',
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None');
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
   } else {
     attrs.push('SameSite=Lax');
   }

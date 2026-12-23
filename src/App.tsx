@@ -202,12 +202,14 @@ export function App() {
             />
 
             <SacredSitesSection
+              holySites={bundle.holy_sites}
               articles={bundle.articles}
               onSelectSiteItinerary={handleSelectSiteItinerary}
               onOpenArticle={handleOpenArticle}
             />
 
             <ItinerarySection
+              itineraryDays={bundle.itinerary_days}
               focusedSiteId={focusedSiteId}
               focusedDayNumber={focusedDayNumber}
               articles={bundle.articles}
@@ -223,6 +225,7 @@ export function App() {
             />
 
             <CamNangSection
+              holySites={bundle.holy_sites}
               articles={bundle.articles}
               activeArticleSlug={activeArticleSlug}
               onOpenArticle={handleOpenArticle}

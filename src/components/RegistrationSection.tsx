@@ -1,38 +1,150 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Copy, MessageCircle, Phone } from 'lucide-react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
+import {
+  Check,
+  Copy,
+  FileUp,
+  Loader2,
+  MessageCircle,
+  Phone,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
+import type { DocumentType, RoomPreference, TourEntity } from '../domain/entities';
 import { SITE_INFO } from '../data/pilgrimageData';
+import {
+  ApiClientError,
+  createPublicBooking,
+  formatIsoDateVi,
+  formatVnd,
+  uploadPublicBookingDocument,
+  type CreateBookingResponse,
+  type UploadedDocumentResponse,
+} from '../lib/publicApi';
 
-interface RegistrationRecord {
-  referenceCode: string;
-  fullName: string;
-  phone: string;
-  pilgrimsCount: number;
-  passportStatus: string;
-  note: string;
-  createdAt: string;
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          theme?: 'light' | 'dark' | 'auto';
+          callback: (token: string) => void;
+          'expired-callback'?: () => void;
+          'error-callback'?: () => void;
+        }
+      ) => string;
+      reset: (widgetId: string) => void;
+      remove: (widgetId: string) => void;
+    };
+  }
 }
 
-const REGISTRATION_STORAGE_KEY = 'dvdp_registration_record_v1';
+interface RegistrationSectionProps {
+  tour: TourEntity;
+  remainingSeats: number;
+  phase2DeadlineDate: string;
+  turnstileSiteKey: string;
+  onBookingCreated: () => void;
+  onNavigateLookup: (code?: string) => void;
+}
 
-export function RegistrationSection() {
+const LAST_BOOKING_STORAGE_KEY = 'dvdp_last_booking_v2';
+
+export function RegistrationSection({
+  tour,
+  remainingSeats,
+  phase2DeadlineDate,
+  turnstileSiteKey,
+  onBookingCreated,
+  onNavigateLookup,
+}: RegistrationSectionProps) {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [pilgrimsCount, setPilgrimsCount] = useState('1');
+  const [roomPreference, setRoomPreference] = useState<RoomPreference>('shared');
   const [passportStatus, setPassportStatus] = useState('Đã có hộ chiếu còn hạn ≥ 6 tháng');
   const [note, setNote] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
 
-  const [savedRecord, setSavedRecord] = useState<RegistrationRecord | null>(() => {
+  const [confirmedBooking, setConfirmedBooking] = useState<CreateBookingResponse | null>(() => {
     try {
-      const raw = window.localStorage.getItem(REGISTRATION_STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as RegistrationRecord;
+      const raw = window.localStorage.getItem(LAST_BOOKING_STORAGE_KEY);
+      if (raw) return JSON.parse(raw) as CreateBookingResponse;
     } catch {
-      // Ignore storage access errors
+      // Ignore storage read issues
     }
     return null;
   });
+
+  // Optional immediate KYC upload after booking confirmation
+  const [docType, setDocType] = useState<DocumentType>('passport');
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadedDocs, setUploadedDocs] = useState<UploadedDocumentResponse[]>([]);
+  const [docMessage, setDocMessage] = useState('');
+  const [docError, setDocError] = useState('');
+
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || confirmedBooking) return;
+
+    let cancelled = false;
+
+    const mountWidget = () => {
+      if (cancelled || !window.turnstile || !turnstileContainerRef.current) return;
+      if (turnstileWidgetIdRef.current) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {
+          // Ignore remove failure
+        }
+      }
+      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: turnstileSiteKey,
+        theme: 'light',
+        callback: (token) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    if (window.turnstile) {
+      mountWidget();
+    } else {
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[src^="https://challenges.cloudflare.com/turnstile/"]'
+      );
+      if (!existing) {
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.onload = mountWidget;
+        document.head.appendChild(script);
+      } else {
+        existing.addEventListener('load', mountWidget);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {
+          // Ignore
+        }
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, [turnstileSiteKey, confirmedBooking]);
 
   const handleCopyPhone = async () => {
     try {
@@ -44,7 +156,7 @@ export function RegistrationSection() {
     }
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmedName = fullName.trim();
     const cleanedPhone = phone.replace(/[\s.-]/g, '');
@@ -59,45 +171,62 @@ export function RegistrationSection() {
       return;
     }
 
-    setErrorMessage('');
-    const count = Math.max(1, Math.min(20, Number(pilgrimsCount) || 1));
-    const randomSuffix = String(Math.floor(1000 + Math.random() * 9000));
-    const record: RegistrationRecord = {
-      referenceCode: `DVDP-2026-${randomSuffix}`,
-      fullName: trimmedName,
-      phone: phone.trim(),
-      pilgrimsCount: count,
-      passportStatus,
-      note: note.trim(),
-      createdAt: new Date().toLocaleString('vi-VN'),
-    };
+    if (turnstileSiteKey && !turnstileToken) {
+      setErrorMessage('Vui lòng hoàn thành bước xác nhận bảo mật trước khi gửi phiếu.');
+      return;
+    }
 
-    setSavedRecord(record);
+    setErrorMessage('');
+    setSubmitting(true);
+
     try {
-      window.localStorage.setItem(REGISTRATION_STORAGE_KEY, JSON.stringify(record));
-    } catch {
-      // Ignore storage write errors
+      const count = Math.max(1, Math.min(15, Number(pilgrimsCount) || 1));
+      const result = await createPublicBooking({
+        contact_name: trimmedName,
+        contact_phone: phone.trim(),
+        contact_email: email.trim() || undefined,
+        pilgrim_count: count,
+        room_preference: roomPreference,
+        passport_status_note: passportStatus,
+        special_note: note.trim(),
+        turnstile_token: turnstileToken,
+      });
+
+      setConfirmedBooking(result);
+      setUploadedDocs([]);
+      setDocMessage('');
+      setDocError('');
+      try {
+        window.localStorage.setItem(LAST_BOOKING_STORAGE_KEY, JSON.stringify(result));
+      } catch {
+        // Ignore storage errors
+      }
+      onBookingCreated();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage(
+          'Có lỗi kết nối khi gửi phiếu đăng ký. Vui lòng thử lại hoặc gọi trực tiếp Tịnh Thanh (0388 770 353).'
+        );
+      }
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        try {
+          window.turnstile.reset(turnstileWidgetIdRef.current);
+          setTurnstileToken('');
+        } catch {
+          // Ignore
+        }
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const formatSummaryText = (record: RegistrationRecord) =>
-    [
-      `ĐĂNG KÝ HÀNH HƯƠNG ĐƯỜNG VỀ ĐẤT PHẬT (20/10 – 31/10/2026)`,
-      `Mã ghi danh: ${record.referenceCode}`,
-      `Họ tên / Pháp danh: ${record.fullName}`,
-      `Điện thoại / Zalo: ${record.phone}`,
-      `Số lượng: ${record.pilgrimsCount} người`,
-      `Hộ chiếu: ${record.passportStatus}`,
-      record.note ? `Ghi chú: ${record.note}` : null,
-      `Nguồn: ${SITE_INFO.domain}`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-  const handleCopySummary = async () => {
-    if (!savedRecord) return;
+  const handleCopyZaloMessage = async () => {
+    if (!confirmedBooking) return;
     try {
-      await navigator.clipboard.writeText(formatSummaryText(savedRecord));
+      await navigator.clipboard.writeText(confirmedBooking.zalo_prefill_message);
       setCopiedSummary(true);
       window.setTimeout(() => setCopiedSummary(false), 2400);
     } catch {
@@ -105,18 +234,55 @@ export function RegistrationSection() {
     }
   };
 
+  const handleUploadDocument = async (file: File | null) => {
+    if (!file || !confirmedBooking) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setDocError('Tệp vượt quá giới hạn 5 MB. Vui lòng chọn ảnh gọn hơn.');
+      return;
+    }
+    setDocError('');
+    setDocMessage('');
+    setUploadingDoc(true);
+    try {
+      const saved = await uploadPublicBookingDocument({
+        bookingCode: confirmedBooking.booking_code,
+        phone: confirmedBooking.contact_phone,
+        docType,
+        file,
+      });
+      setUploadedDocs((prev) => [saved, ...prev]);
+      setDocMessage(`Đã lưu an toàn hồ sơ: ${saved.original_filename}`);
+    } catch (err) {
+      setDocError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể tải tệp lên lúc này. Quý đồng đạo có thể gửi qua Zalo.'
+      );
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
   const handleResetForm = () => {
-    setSavedRecord(null);
+    setConfirmedBooking(null);
     setFullName('');
     setPhone('');
+    setEmail('');
     setPilgrimsCount('1');
+    setRoomPreference('shared');
     setNote('');
+    setTurnstileToken('');
+    setUploadedDocs([]);
+    setDocMessage('');
+    setDocError('');
     try {
-      window.localStorage.removeItem(REGISTRATION_STORAGE_KEY);
+      window.localStorage.removeItem(LAST_BOOKING_STORAGE_KEY);
     } catch {
       // Ignore
     }
   };
+
+  const phase2DateLabel = formatIsoDateVi(phase2DeadlineDate) || '05/10/2026';
 
   return (
     <section id="dang-ky" className="py-14 sm:py-20 lg:py-24">
@@ -126,7 +292,7 @@ export function RegistrationSection() {
           <div className="lg:col-span-5 flex flex-col justify-between">
             <div>
               <p className="text-xs sm:text-sm font-medium text-[#965310] tracking-wide">
-                Chỉ Dẫn & Đăng Ký Hành Hương
+                Chỉ Dẫn &amp; Đăng Ký Hành Hương
               </p>
               <h2 className="mt-2 font-serif text-3xl sm:text-4xl font-semibold text-[#2A1E17] leading-tight">
                 Kết duyên lành cho chuyến hành hương 2026
@@ -139,16 +305,16 @@ export function RegistrationSection() {
               {/* Direct Coordinator Card */}
               <div className="mt-7 p-5 sm:p-6 rounded-lg bg-[#F2EBE0]/80 border border-[#E4D9C8]">
                 <p className="text-xs font-medium text-[#965310]">
-                  Phụ trách chỉ dẫn & ghi danh trực tiếp
+                  Phụ trách chỉ dẫn &amp; ghi danh trực tiếp
                 </p>
                 <p className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-[#2A1E17]">
-                  {SITE_INFO.coordinatorName}
+                  {tour.coordinator_name}
                 </p>
                 <p className="mt-1 text-xl font-semibold text-[#6E2220] tabular-nums tracking-tight">
-                  {SITE_INFO.coordinatorPhoneDisplay}
+                  {tour.coordinator_phone}
                 </p>
                 <p className="mt-1 text-xs text-[#7A6A5F]">
-                  Điện thoại · Zalo hỗ trợ giải đáp lịch trình, hộ chiếu & visa
+                  Điện thoại · Zalo hỗ trợ giải đáp lịch trình, hộ chiếu &amp; visa
                 </p>
 
                 <div className="mt-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-2.5">
@@ -189,109 +355,214 @@ export function RegistrationSection() {
                   </button>
                 </div>
               </div>
+
+              <div className="mt-5 text-xs sm:text-sm text-[#57473D]">
+                Đã có mã giữ chỗ <strong className="text-[#2A1E17]">DP26-XXXX</strong>?{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigateLookup()}
+                  className="font-semibold text-[#6E2220] underline underline-offset-4 hover:text-[#965310]"
+                >
+                  Tra cứu tiến độ cọc &amp; visa tại đây
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Right Column: Validated Registration & Instant Zalo Summary Card */}
+          {/* Right Column: Real Booking Form & Confirmation Screen */}
           <div className="lg:col-span-7 bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] p-5 sm:p-8">
-            {savedRecord ? (
+            {confirmedBooking ? (
               <div>
-                <p className="text-xs font-medium text-[#965310]">
-                  Phiếu ghi danh đã được tạo · {savedRecord.createdAt}
+                <p className="text-xs font-medium text-[#965310] flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Phiếu ghi danh đã lưu vào hệ thống đoàn</span>
                 </p>
                 <h3 className="mt-1.5 font-serif text-2xl sm:text-3xl font-semibold text-[#2A1E17]">
-                  Hoan hỷ ghi nhận thông tin của quý đồng đạo
+                  Hoan hỷ ghi nhận giữ chỗ của quý đồng đạo
                 </h3>
                 <p className="mt-2 text-sm text-[#57473D] leading-relaxed">
-                  Vui lòng sao chép phiếu tóm tắt bên dưới và gửi qua Zalo hoặc gọi trực tiếp cho{' '}
-                  <strong className="text-[#2A1E17]">{SITE_INFO.coordinatorName}</strong> (
-                  <span className="tabular-nums">{SITE_INFO.coordinatorPhoneDisplay}</span>) để
-                  hoàn tất xác nhận chỗ và hướng dẫn làm visa.
+                  Thông tin phiếu đã được chuyển tới ban tổ chức. Quý đồng đạo vui lòng lưu lại{' '}
+                  <strong className="text-[#6E2220]">Mã giữ chỗ</strong> bên dưới và gửi qua Zalo
+                  cho <strong className="text-[#2A1E17]">{confirmedBooking.coordinator_name}</strong>{' '}
+                  để hoàn tất xác nhận chỗ và hướng dẫn làm Visa Ấn Độ – Nepal.
                 </p>
 
-                <dl className="mt-6 divide-y divide-[#E4D9C8] border-y border-[#E4D9C8] text-sm">
-                  <div className="py-3 flex justify-between gap-4">
-                    <dt className="text-[#7A6A5F]">Mã phiếu ghi danh</dt>
-                    <dd className="font-semibold text-[#6E2220] tabular-nums">
-                      {savedRecord.referenceCode}
-                    </dd>
+                {/* Highlighted Booking Code Box */}
+                <div className="mt-5 p-4 sm:p-5 rounded-lg bg-[#F2EBE0]/80 border border-[#C9963B]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs text-[#7A6A5F]">Mã giữ chỗ chính thức</p>
+                    <p className="mt-0.5 font-serif text-3xl font-semibold text-[#6E2220] tracking-wide tabular-nums">
+                      {confirmedBooking.booking_code}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateLookup(confirmedBooking.booking_code)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-md bg-[#FAF7F2] border border-[#E4D9C8] text-xs sm:text-sm font-medium text-[#2A1E17] hover:border-[#B86B1A] transition-colors whitespace-nowrap"
+                  >
+                    <Search className="w-4 h-4 text-[#6E2220]" />
+                    <span>Mở trang tra cứu &amp; VietQR</span>
+                  </button>
+                </div>
+
+                <dl className="mt-5 divide-y divide-[#E4D9C8] border-y border-[#E4D9C8] text-sm">
                   <div className="py-3 flex justify-between gap-4">
                     <dt className="text-[#7A6A5F]">Họ tên / Pháp danh</dt>
                     <dd className="font-medium text-[#2A1E17] text-right">
-                      {savedRecord.fullName}
+                      {confirmedBooking.contact_name}
                     </dd>
                   </div>
                   <div className="py-3 flex justify-between gap-4">
                     <dt className="text-[#7A6A5F]">Số điện thoại / Zalo</dt>
                     <dd className="font-medium text-[#2A1E17] tabular-nums">
-                      {savedRecord.phone}
+                      {confirmedBooking.contact_phone}
                     </dd>
                   </div>
                   <div className="py-3 flex justify-between gap-4">
-                    <dt className="text-[#7A6A5F]">Số lượng tham gia</dt>
+                    <dt className="text-[#7A6A5F]">Số lượng &amp; phòng nghỉ</dt>
+                    <dd className="font-medium text-[#2A1E17] text-right tabular-nums">
+                      {confirmedBooking.pilgrim_count} người ·{' '}
+                      {confirmedBooking.room_preference === 'single'
+                        ? 'Yêu cầu phòng đơn'
+                        : 'Phòng tiêu chuẩn đoàn'}
+                    </dd>
+                  </div>
+                  <div className="py-3 flex justify-between gap-4">
+                    <dt className="text-[#7A6A5F]">Tổng chi phí trọn gói</dt>
+                    <dd className="font-semibold text-[#2A1E17] tabular-nums">
+                      {formatVnd(confirmedBooking.total_amount_vnd)}
+                    </dd>
+                  </div>
+                  <div className="py-3 flex justify-between gap-4">
+                    <dt className="text-[#7A6A5F]">Đợt 1 (Đặt cọc giữ chỗ &amp; Visa)</dt>
+                    <dd className="font-semibold text-[#6E2220] tabular-nums">
+                      {formatVnd(confirmedBooking.phase1_required_vnd)}
+                    </dd>
+                  </div>
+                  <div className="py-3 flex justify-between gap-4">
+                    <dt className="text-[#7A6A5F]">
+                      Đợt 2 (Trước {formatIsoDateVi(confirmedBooking.phase2_deadline_date) || phase2DateLabel})
+                    </dt>
                     <dd className="font-medium text-[#2A1E17] tabular-nums">
-                      {savedRecord.pilgrimsCount} người (
-                      {(savedRecord.pilgrimsCount * 25000000).toLocaleString('vi-VN')} VNĐ trọn gói)
+                      {formatVnd(confirmedBooking.phase2_required_vnd)}
                     </dd>
                   </div>
-                  <div className="py-3 flex justify-between gap-4">
-                    <dt className="text-[#7A6A5F]">Tình trạng hộ chiếu</dt>
-                    <dd className="font-medium text-[#2A1E17] text-right">
-                      {savedRecord.passportStatus}
-                    </dd>
-                  </div>
-                  {savedRecord.note && (
-                    <div className="py-3 flex justify-between gap-4">
-                      <dt className="text-[#7A6A5F]">Ghi chú riêng</dt>
-                      <dd className="text-[#2A1E17] text-right max-w-xs">{savedRecord.note}</dd>
-                    </div>
-                  )}
                 </dl>
 
+                {/* Primary Zalo Actions */}
                 <div className="mt-6 flex flex-col sm:flex-row flex-wrap gap-3">
+                  <a
+                    href={confirmedBooking.zalo_prefill_url || SITE_INFO.zaloUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] transition-colors whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Mở Zalo gửi mã cho {confirmedBooking.coordinator_name}</span>
+                  </a>
+
                   <button
                     type="button"
-                    onClick={handleCopySummary}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] transition-colors whitespace-nowrap"
+                    onClick={handleCopyZaloMessage}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[46px] rounded-md border border-[#6E2220] text-[#6E2220] text-sm font-medium hover:bg-[#6E2220]/5 transition-colors whitespace-nowrap"
                   >
                     {copiedSummary ? (
                       <>
                         <Check className="w-4 h-4" />
-                        <span>Đã sao chép phiếu ghi danh</span>
+                        <span>Đã sao chép tin nhắn</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-4 h-4" />
-                        <span>Sao chép phiếu gửi Zalo</span>
+                        <span>Chép nội dung gửi Zalo</span>
                       </>
                     )}
                   </button>
-
-                  <a
-                    href={SITE_INFO.zaloUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-md border border-[#6E2220] text-[#6E2220] text-sm font-medium hover:bg-[#6E2220]/5 transition-colors whitespace-nowrap"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>Mở Zalo Tịnh Thanh</span>
-                  </a>
 
                   <button
                     type="button"
                     onClick={handleResetForm}
                     className="px-4 py-3 min-h-[46px] rounded-md text-sm font-medium text-[#57473D] hover:bg-[#F2EBE0] transition-colors whitespace-nowrap"
                   >
-                    Tạo phiếu khác
+                    Tạo phiếu mới
                   </button>
+                </div>
+
+                {/* Optional Private KYC Upload Block */}
+                <div className="mt-7 pt-6 border-t border-[#E4D9C8]">
+                  <h4 className="font-serif text-xl font-semibold text-[#2A1E17]">
+                    Bổ sung ảnh hộ chiếu / ảnh thẻ 4x6 (không bắt buộc ngay)
+                  </h4>
+                  <p className="mt-1 text-xs sm:text-sm text-[#57473D] leading-relaxed">
+                    Nếu đã sẵn ảnh hộ chiếu rõ nét hoặc ảnh thẻ 4x6, quý đồng đạo có thể tải lên
+                    ngay tại đây (JPEG, PNG hoặc PDF ≤ 5 MB) để ban tổ chức lưu riêng tư cho hồ sơ
+                    Visa, hoặc gửi sau qua trang Tra cứu / Zalo.
+                  </p>
+
+                  <div className="mt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <select
+                      aria-label="Chọn loại hồ sơ tải lên"
+                      value={docType}
+                      onChange={(e) => setDocType(e.target.value as DocumentType)}
+                      className="min-h-[44px] px-3 py-2 rounded-md bg-white border border-[#D8CBB8] text-sm text-[#2A1E17]"
+                    >
+                      <option value="passport">Trang thông tin Hộ chiếu</option>
+                      <option value="portrait_4x6">Ảnh thẻ 4x6 nền trắng</option>
+                      <option value="other">Giấy tờ bổ sung khác</option>
+                    </select>
+
+                    <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md border border-[#C9963B] bg-[#F2EBE0]/65 text-sm font-medium text-[#2A1E17] hover:bg-[#F2EBE0] cursor-pointer transition-colors whitespace-nowrap">
+                      {uploadingDoc ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#6E2220]" />
+                      ) : (
+                        <FileUp className="w-4 h-4 text-[#6E2220]" />
+                      )}
+                      <span>{uploadingDoc ? 'Đang tải hồ sơ...' : 'Chọn tệp tải lên'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,application/pdf"
+                        disabled={uploadingDoc}
+                        className="sr-only"
+                        onChange={(e) => {
+                          const selected = e.target.files?.[0] ?? null;
+                          void handleUploadDocument(selected);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {docMessage && (
+                    <p className="mt-2.5 text-xs sm:text-sm text-[#2E5E3E] font-medium">
+                      {docMessage}
+                    </p>
+                  )}
+                  {docError && (
+                    <p className="mt-2.5 text-xs sm:text-sm text-[#6E2220]">{docError}</p>
+                  )}
+                  {uploadedDocs.length > 0 && (
+                    <ul className="mt-3 space-y-1.5 text-xs text-[#57473D]">
+                      {uploadedDocs.map((d) => (
+                        <li key={d.id} className="flex items-center gap-2">
+                          <Check className="w-3.5 h-3.5 text-[#6E2220]" />
+                          <span className="font-medium text-[#2A1E17]">{d.original_filename}</span>
+                          <span>({Math.max(1, Math.round(d.size_bytes / 1024))} KB)</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate>
-                <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#2A1E17]">
-                  Phiếu ghi danh hành hương
-                </h3>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#2A1E17]">
+                    Phiếu ghi danh hành hương
+                  </h3>
+                  <span className="text-xs font-medium text-[#965310] tabular-nums">
+                    Còn {remainingSeats} / {tour.max_seats} chỗ
+                  </span>
+                </div>
                 <p className="mt-1.5 text-sm text-[#57473D]">
                   Điền thông tin để tạo phiếu đăng ký nhanh và gửi trực tiếp cho ban tổ chức.
                 </p>
@@ -345,6 +616,23 @@ export function RegistrationSection() {
 
                   <div>
                     <label
+                      htmlFor="pilgrim-email"
+                      className="block text-sm font-medium text-[#2A1E17]"
+                    >
+                      Email liên hệ (không bắt buộc)
+                    </label>
+                    <input
+                      id="pilgrim-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="tenban@gmail.com"
+                      className="mt-1.5 w-full min-h-[46px] px-3.5 py-2.5 rounded-md bg-white border border-[#D8CBB8] text-base sm:text-sm text-[#2A1E17] placeholder:text-[#9A8B7E] focus:outline-none focus:border-[#6E2220] focus:ring-2 focus:ring-[#B86B1A]/20"
+                    />
+                  </div>
+
+                  <div>
+                    <label
                       htmlFor="pilgrim-count"
                       className="block text-sm font-medium text-[#2A1E17]"
                     >
@@ -358,9 +646,27 @@ export function RegistrationSection() {
                     >
                       {[1, 2, 3, 4, 5, 6, 8, 10].map((num) => (
                         <option key={num} value={String(num)}>
-                          {num} người ({(num * 25).toLocaleString('vi-VN')}.000.000 VNĐ)
+                          {num} người ({formatVnd(num * tour.price_vnd)})
                         </option>
                       ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="pilgrim-room"
+                      className="block text-sm font-medium text-[#2A1E17]"
+                    >
+                      Nhu cầu sắp xếp phòng nghỉ
+                    </label>
+                    <select
+                      id="pilgrim-room"
+                      value={roomPreference}
+                      onChange={(e) => setRoomPreference(e.target.value as RoomPreference)}
+                      className="mt-1.5 w-full min-h-[46px] px-3.5 py-2.5 rounded-md bg-white border border-[#D8CBB8] text-base sm:text-sm text-[#2A1E17] focus:outline-none focus:border-[#6E2220] focus:ring-2 focus:ring-[#B86B1A]/20"
+                    >
+                      <option value="shared">Phòng tiêu chuẩn theo đoàn (không phụ thu)</option>
+                      <option value="single">Đề nghị phòng đơn riêng tại khách sạn</option>
                     </select>
                   </div>
 
@@ -378,7 +684,7 @@ export function RegistrationSection() {
                       className="mt-1.5 w-full min-h-[46px] px-3.5 py-2.5 rounded-md bg-white border border-[#D8CBB8] text-base sm:text-sm text-[#2A1E17] focus:outline-none focus:border-[#6E2220] focus:ring-2 focus:ring-[#B86B1A]/20"
                     >
                       <option value="Đã có hộ chiếu còn hạn ≥ 6 tháng">
-                        Đã có hộ chiếu còn hạn từ 6 tháng trở lên
+                        Đã có hộ chiếu còn hạn từ 6 tháng trở lên (từ tháng 04/2027)
                       </option>
                       <option value="Đang làm mới / gia hạn hộ chiếu">
                         Đang làm mới hoặc gia hạn hộ chiếu
@@ -401,21 +707,37 @@ export function RegistrationSection() {
                       rows={3}
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
-                      placeholder="Không bắt buộc — ví dụ: có cô chú lớn tuổi đi cùng, cần hỗ trợ sắp phòng gần nhau..."
+                      placeholder="Không bắt buộc — ví dụ: có cô bác lớn tuổi đi cùng, cần hỗ trợ sắp phòng gần nhau..."
                       className="mt-1.5 w-full px-3.5 py-2.5 rounded-md bg-white border border-[#D8CBB8] text-base sm:text-sm text-[#2A1E17] placeholder:text-[#9A8B7E] focus:outline-none focus:border-[#6E2220] focus:ring-2 focus:ring-[#B86B1A]/20"
                     />
                   </div>
                 </div>
 
+                {/* Cloudflare Turnstile Widget (mounted only when site key is active) */}
+                {turnstileSiteKey && (
+                  <div className="mt-5">
+                    <div ref={turnstileContainerRef} />
+                  </div>
+                )}
+
                 <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <p className="text-xs text-[#7A6A5F]">
-                    Thông tin được lưu riêng tư trên thiết bị để tạo phiếu gửi Zalo.
+                  <p className="text-xs text-[#7A6A5F] leading-relaxed">
+                    Phiếu sẽ tạo mã giữ chỗ <strong className="text-[#2A1E17]">DP26-XXXX</strong>{' '}
+                    và gửi thông báo trực tiếp tới ban tổ chức.
                   </p>
                   <button
                     type="submit"
-                    className="px-6 py-3 min-h-[48px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#551917] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
+                    disabled={submitting || remainingSeats <= 0}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[48px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#551917] disabled:opacity-60 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
                   >
-                    Tạo phiếu ghi danh
+                    {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>
+                      {remainingSeats <= 0
+                        ? 'Đoàn đã đủ chỗ'
+                        : submitting
+                          ? 'Đang ghi nhận...'
+                          : 'Gửi phiếu giữ chỗ'}
+                    </span>
                   </button>
                 </div>
               </form>

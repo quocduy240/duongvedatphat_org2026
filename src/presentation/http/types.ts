@@ -14,6 +14,9 @@ export interface WorkerBindings {
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
   PUBLIC_SITE_URL?: string;
+  APP_URL?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   ALLOW_DEV_BYPASS_TURNSTILE?: string;
   BANK_CODE?: string;
   BANK_ACCOUNT_NO?: string;

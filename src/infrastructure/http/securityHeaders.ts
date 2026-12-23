@@ -17,18 +17,37 @@ const ALLOWED_PUBLIC_ORIGINS = new Set([
   'https://www.duongvedatphat.org',
 ]);
 
-export function isTrustedOrigin(request: Request): boolean {
+export function isTrustedOrigin(request: Request, allowedBaseUrl?: string): boolean {
   const origin = request.headers.get('Origin');
-  if (!origin) return true; // Same-origin non-CORS or server-to-server requests
+  if (!origin) {
+    const fetchSite = (request.headers.get('Sec-Fetch-Site') ?? '').toLowerCase();
+    return fetchSite !== 'cross-site';
+  }
   const requestOrigin = new URL(request.url).origin;
   if (origin === requestOrigin) return true;
   if (ALLOWED_PUBLIC_ORIGINS.has(origin)) return true;
+  if (allowedBaseUrl && /^https?:\/\//i.test(allowedBaseUrl)) {
+    try {
+      if (origin === new URL(allowedBaseUrl).origin) return true;
+    } catch {
+      // Ignore malformed env URL
+    }
+  }
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
   return false;
 }
 
-export function applySecurityHeaders(headers: Headers): void {
-  headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+export function applySecurityHeaders(
+  headers: Headers,
+  options?: { scriptNonce?: string }
+): void {
+  const csp = options?.scriptNonce
+    ? CONTENT_SECURITY_POLICY.replace(
+        "script-src 'self' https://challenges.cloudflare.com",
+        `script-src 'self' 'nonce-${options.scriptNonce}' https://challenges.cloudflare.com`
+      )
+    : CONTENT_SECURITY_POLICY;
+  headers.set('Content-Security-Policy', csp);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');

@@ -1097,6 +1097,14 @@ export class D1AdminRepository implements AdminRepository {
       .run();
   }
 
+  async markEmailVerified(adminUserId: string): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare('UPDATE admin_users SET email_verified = 1, updated_at = ? WHERE id = ?')
+      .bind(now, adminUserId)
+      .run();
+  }
+
   async markMustChangePassword(adminUserId: string, mustChange: boolean): Promise<void> {
     const now = new Date().toISOString();
     await this.db

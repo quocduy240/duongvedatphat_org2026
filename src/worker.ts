@@ -1,6 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { AdminUseCases } from './application/adminUseCases';
 import {
   GenerateVietQrUseCase,
@@ -18,13 +18,41 @@ import {
 import { KvCacheAdapter } from './infrastructure/cloudflare/kvCache';
 import { R2StorageAdapter } from './infrastructure/cloudflare/r2Storage';
 import { CloudflareTurnstileAdapter } from './infrastructure/cloudflare/turnstile';
+import {
+  buildAdminSessionCookie,
+  extractCookieValue,
+} from './infrastructure/crypto/jwt';
 import { WorkersEmailAdapter } from './infrastructure/email/emailService';
 import { applySecurityHeaders } from './infrastructure/http/securityHeaders';
 import { WorkersTelegramAdapter } from './infrastructure/notifications/telegramService';
+import {
+  buildClearOAuthStateCookie,
+  generateRandomHex,
+  OAUTH_STATE_COOKIE_NAME,
+  renderOAuthCallbackHtml,
+  WorkersGoogleOAuthAdapter,
+} from './infrastructure/oauth/googleOAuth';
 import { createAdminRoutes } from './presentation/http/adminRoutes';
 import { createPublicRoutes } from './presentation/http/publicRoutes';
 import type { WorkerAppEnv, WorkerBindings } from './presentation/http/types';
 import { createWebhookRoutes } from './presentation/http/webhookRoutes';
+
+const DEFAULT_BOOKING_NOTIFY_EMAILS =
+  'nguyenthanh770353@gmail.com,thanhthatthanhphat@gmail.com';
+
+function getClientIp(request: Request): string | null {
+  return (
+    request.headers.get('CF-Connecting-IP') ??
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ??
+    null
+  );
+}
+
+function isHttpsRequest(request: Request): boolean {
+  const url = new URL(request.url);
+  if (url.protocol === 'https:') return true;
+  return request.headers.get('X-Forwarded-Proto') === 'https';
+}
 
 function buildEmailService(env: WorkerBindings): WorkersEmailAdapter {
   return new WorkersEmailAdapter({
@@ -41,6 +69,13 @@ function buildTelegramService(env: WorkerBindings): WorkersTelegramAdapter {
   });
 }
 
+function buildGoogleOAuthService(env: WorkerBindings): WorkersGoogleOAuthAdapter {
+  return new WorkersGoogleOAuthAdapter({
+    clientId: env.GOOGLE_CLIENT_ID,
+    clientSecret: env.GOOGLE_CLIENT_SECRET,
+  });
+}
+
 function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
   return new PublicUseCases(
     new D1TourRepository(env.DB),
@@ -54,7 +89,7 @@ function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
     ),
     env.TURNSTILE_SITE_KEY ?? '',
     buildEmailService(env),
-    env.BOOKING_NOTIFY_EMAIL ?? 'nguyenthanh770353@gmail.com'
+    env.BOOKING_NOTIFY_EMAIL ?? DEFAULT_BOOKING_NOTIFY_EMAILS
   );
 }
 
@@ -106,16 +141,81 @@ function buildAdminUseCases(env: WorkerBindings): AdminUseCases {
     new R2StorageAdapter(env.R2),
     env.JWT_SECRET,
     buildEmailService(env),
-    env.ADMIN_INITIAL_PASSWORD
+    env.ADMIN_INITIAL_PASSWORD,
+    buildGoogleOAuthService(env)
   );
+}
+
+async function handleGoogleOAuthCallback(c: Context<WorkerAppEnv>): Promise<Response> {
+  const https = isHttpsRequest(c.req.raw);
+  const scriptNonce = generateRandomHex(16);
+  const headers = new Headers({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store, private',
+  });
+  headers.append('Set-Cookie', buildClearOAuthStateCookie(https));
+  applySecurityHeaders(headers, { scriptNonce });
+
+  const oauthError = c.req.query('error');
+  const code = c.req.query('code') ?? '';
+  const state = c.req.query('state') ?? '';
+  const cookieNonce = extractCookieValue(c.req.header('Cookie'), OAUTH_STATE_COOKIE_NAME);
+
+  if (oauthError) {
+    return new Response(
+      renderOAuthCallbackHtml({
+        success: false,
+        scriptNonce,
+        errorMessage: `Google từ chối đăng nhập (${oauthError}).`,
+      }),
+      { status: 400, headers }
+    );
+  }
+
+  try {
+    const uc = buildAdminUseCases(c.env);
+    const result = await uc.completeGoogleOAuthCallback({
+      code,
+      state,
+      cookieNonce,
+      remoteIp: getClientIp(c.req.raw),
+    });
+
+    headers.append('Set-Cookie', buildAdminSessionCookie(result.token, https));
+    return new Response(
+      renderOAuthCallbackHtml({
+        success: true,
+        scriptNonce,
+      }),
+      { status: 200, headers }
+    );
+  } catch (err) {
+    // Avoid 502/503/504 in OAuth callback (reverse proxies intercept them and drop Set-Cookie).
+    const status =
+      err instanceof DomainError && err.statusCode >= 400 && err.statusCode < 500
+        ? err.statusCode
+        : 500;
+    const message =
+      err instanceof Error ? err.message : 'Xác thực Google OAuth thất bại. Vui lòng thử lại.';
+    return new Response(
+      renderOAuthCallbackHtml({
+        success: false,
+        scriptNonce,
+        errorMessage: message,
+      }),
+      { status, headers }
+    );
+  }
 }
 
 const app = new Hono<WorkerAppEnv>();
 
-// Attach strict CSP & security headers on every response
+// Attach strict CSP & security headers on every response (preserve custom nonce CSP if already set)
 app.use('*', async (c, next) => {
   await next();
-  applySecurityHeaders(c.res.headers);
+  if (!c.res.headers.has('Content-Security-Policy')) {
+    applySecurityHeaders(c.res.headers);
+  }
 });
 
 app.onError((err, c) => {
@@ -130,6 +230,13 @@ app.onError((err, c) => {
 });
 
 app.get('/api/v1/health', (c) => c.json({ ok: true }));
+
+// Register Google OAuth callback routes (both with and without trailing slash)
+app.get('/auth/callback', handleGoogleOAuthCallback);
+app.get('/auth/callback/', handleGoogleOAuthCallback);
+app.get('/api/v1/admin/auth/google/callback', handleGoogleOAuthCallback);
+app.get('/api/v1/admin/auth/google/callback/', handleGoogleOAuthCallback);
+
 app.route('/api/v1/public', createPublicRoutes(buildPublicUseCases, buildVietQrUseCase));
 app.route('/api/v1/webhooks', createWebhookRoutes(buildPaymentWebhookUseCase));
 app.route(

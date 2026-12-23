@@ -291,6 +291,9 @@ describe('Email & First-Login Admin Verification Flow', () => {
         adminStore.must_change_password = false;
         adminStore.email_verified = true;
       },
+      markEmailVerified: async () => {
+        adminStore.email_verified = true;
+      },
       markMustChangePassword: async () => {},
       createAdminOtp: async (input) => {
         latestOtp = {

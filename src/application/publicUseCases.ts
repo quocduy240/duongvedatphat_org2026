@@ -261,11 +261,16 @@ export class PublicUseCases {
       tour.phase2_deadline_days_before
     );
 
-    const notifyTarget = this.bookingNotifyEmail.trim() || 'nguyenthanh770353@gmail.com';
+    const defaultRecipients = 'nguyenthanh770353@gmail.com,thanhthatthanhphat@gmail.com';
+    const rawTargets = this.bookingNotifyEmail.trim() || defaultRecipients;
+    const notifyTargets = rawTargets
+      .split(/[,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     let emailNotified = false;
     try {
       const emailRes = await this.emailService.sendBookingNotification({
-        toEmail: notifyTarget,
+        toEmail: notifyTargets.length > 0 ? notifyTargets : [defaultRecipients],
         bookingCode: booking.booking_code,
         contactName: booking.contact_name,
         contactPhone: booking.contact_phone,

@@ -1,14 +1,21 @@
 import { useState, useEffect } from 'react';
-import { ChevronDown, ChevronUp, FileText } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, FileText, PlayCircle } from 'lucide-react';
 import {
   ITINERARY_DAYS,
   SITE_INFO,
   type ItineraryRegion,
 } from '../data/pilgrimageData';
+import { getDayIdFromDayNumber } from '../data/publicContentFallback';
+import type { PublicArticleSummary } from '../lib/publicApi';
 
 interface ItinerarySectionProps {
   focusedSiteId: string | null;
+  focusedDayNumber: number | null;
+  articles: PublicArticleSummary[];
+  pdfUrl: string;
   onClearFocusedSite: () => void;
+  onClearFocusedDay: () => void;
+  onOpenArticle: (slug: string) => void;
 }
 
 const REGION_FILTERS: { id: ItineraryRegion; label: string }[] = [
@@ -20,7 +27,12 @@ const REGION_FILTERS: { id: ItineraryRegion; label: string }[] = [
 
 export function ItinerarySection({
   focusedSiteId,
+  focusedDayNumber,
+  articles,
+  pdfUrl,
   onClearFocusedSite,
+  onClearFocusedDay,
+  onOpenArticle,
 }: ItinerarySectionProps) {
   const [regionFilter, setRegionFilter] = useState<ItineraryRegion>('all');
   const [expandedIds, setExpandedIds] = useState<string[]>([
@@ -40,6 +52,17 @@ export function ItinerarySection({
     }
   }, [focusedSiteId]);
 
+  useEffect(() => {
+    if (focusedDayNumber === null) return;
+    setRegionFilter('all');
+    const targetId = getDayIdFromDayNumber(focusedDayNumber);
+    setExpandedIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`itinerary-${targetId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [focusedDayNumber]);
+
   const filteredDays = ITINERARY_DAYS.filter((day) =>
     regionFilter === 'all' ? true : day.region === regionFilter
   );
@@ -50,6 +73,7 @@ export function ItinerarySection({
 
   const toggleDay = (id: string) => {
     if (focusedSiteId) onClearFocusedSite();
+    if (focusedDayNumber !== null) onClearFocusedDay();
     setExpandedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
@@ -57,6 +81,7 @@ export function ItinerarySection({
 
   const toggleAll = () => {
     if (focusedSiteId) onClearFocusedSite();
+    if (focusedDayNumber !== null) onClearFocusedDay();
     if (allExpanded) {
       setExpandedIds([]);
     } else {
@@ -66,6 +91,7 @@ export function ItinerarySection({
 
   const jumpToDay = (id: string) => {
     if (focusedSiteId) onClearFocusedSite();
+    if (focusedDayNumber !== null) onClearFocusedDay();
     setRegionFilter('all');
     setExpandedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
     requestAnimationFrame(() => {
@@ -102,18 +128,18 @@ export function ItinerarySection({
             </button>
 
             <a
-              href={SITE_INFO.pdfUrl}
+              href={pdfUrl || SITE_INFO.pdfUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md border border-[#6E2220]/30 text-sm font-medium text-[#6E2220] hover:bg-[#6E2220]/5 transition-colors whitespace-nowrap"
             >
               <FileText className="w-4 h-4 shrink-0" />
-              <span>Tải lịch trình PDF</span>
+              <span>Tải lịch trình (PDF)</span>
             </a>
           </div>
         </div>
 
-        {/* Filter Controls + Quick Day Selector Strip (Mobile-Friendly Horizontal Scroll) */}
+        {/* Filter Controls + Quick Day Selector Strip */}
         <div className="mt-8 space-y-4">
           <div
             role="tablist"
@@ -130,6 +156,7 @@ export function ItinerarySection({
                   aria-selected={active}
                   onClick={() => {
                     if (focusedSiteId) onClearFocusedSite();
+                    if (focusedDayNumber !== null) onClearFocusedDay();
                     setRegionFilter(tab.id);
                     const nextDays = ITINERARY_DAYS.filter((d) =>
                       tab.id === 'all' ? true : d.region === tab.id
@@ -150,7 +177,7 @@ export function ItinerarySection({
             })}
           </div>
 
-          {/* Quick-jump horizontal day rail — ideal for thumb navigation on phones */}
+          {/* Quick-jump horizontal day rail */}
           <div
             aria-label="Chọn nhanh từng ngày"
             className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
@@ -178,9 +205,14 @@ export function ItinerarySection({
         {/* Vertical Timeline List */}
         <div className="mt-8 divide-y divide-[#E4D9C8] border-y border-[#E4D9C8]">
           {filteredDays.map((day) => {
+            const dayNumber = ITINERARY_DAYS.findIndex((d) => d.id === day.id);
             const isOpen = expandedIds.includes(day.id);
             const isHighlighted =
-              focusedSiteId !== null && day.highlightSiteId === focusedSiteId;
+              (focusedSiteId !== null && day.highlightSiteId === focusedSiteId) ||
+              (focusedDayNumber !== null && focusedDayNumber === dayNumber);
+            const dayArticles = articles.filter((a) =>
+              a.linked_day_numbers.includes(dayNumber)
+            );
 
             return (
               <article
@@ -213,9 +245,21 @@ export function ItinerarySection({
                         <span>{day.locationTag}</span>
                         {day.distanceOrRoute && (
                           <>
-                            <span aria-hidden="true" className="text-[#C9963B]">·</span>
+                            <span aria-hidden="true" className="text-[#C9963B]">
+                              ·
+                            </span>
                             <span className="tabular-nums text-[#7A6A5F]">
                               {day.distanceOrRoute}
+                            </span>
+                          </>
+                        )}
+                        {dayArticles.length > 0 && (
+                          <>
+                            <span aria-hidden="true" className="text-[#C9963B]">
+                              ·
+                            </span>
+                            <span className="text-[#6E2220]">
+                              {dayArticles.length} tư liệu video
                             </span>
                           </>
                         )}
@@ -282,6 +326,33 @@ export function ItinerarySection({
                             {day.footnote}
                           </p>
                         )}
+                      </div>
+                    )}
+
+                    {/* 2-way Cross-Links to Cẩm nang Videos & Articles */}
+                    {dayArticles.length > 0 && (
+                      <div className="mt-4 pt-3.5 border-t border-[#E4D9C8]/70">
+                        <p className="text-xs font-medium text-[#965310] mb-2">
+                          Cẩm nang & video tìm hiểu trước chặng này:
+                        </p>
+                        <div className="flex flex-col gap-1.5">
+                          {dayArticles.map((art) => (
+                            <button
+                              key={art.id}
+                              type="button"
+                              onClick={() => onOpenArticle(art.slug)}
+                              className="inline-flex items-center justify-between gap-3 py-2 px-3 rounded-md bg-[#F2EBE0]/65 hover:bg-[#F2EBE0] border border-[#E4D9C8] text-left transition-colors group"
+                            >
+                              <span className="inline-flex items-center gap-2 min-w-0">
+                                <PlayCircle className="w-4 h-4 text-[#6E2220] shrink-0" />
+                                <span className="text-xs sm:text-sm font-medium text-[#2A1E17] group-hover:text-[#6E2220] truncate">
+                                  {art.title}
+                                </span>
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 text-[#7A6A5F] group-hover:text-[#6E2220] shrink-0" />
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>

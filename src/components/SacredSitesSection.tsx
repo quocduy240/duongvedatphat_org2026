@@ -1,28 +1,44 @@
 import { useState, useEffect } from 'react';
-import { ArrowRight, MapPin, X } from 'lucide-react';
+import { ArrowRight, BookOpen, MapPin, PlayCircle, X } from 'lucide-react';
 import {
   ROUTE_STOPS,
   SACRED_SITES,
   SITE_INFO,
   type SacredSite,
 } from '../data/pilgrimageData';
+import type { PublicArticleSummary } from '../lib/publicApi';
 import { DharmaDivider, ResilientImage } from './BuddhistMotifs';
 
 interface SacredSitesSectionProps {
+  articles: PublicArticleSummary[];
   onSelectSiteItinerary: (siteId: string) => void;
+  onOpenArticle: (slug: string) => void;
 }
 
-export function SacredSitesSection({ onSelectSiteItinerary }: SacredSitesSectionProps) {
+export function SacredSitesSection({
+  articles,
+  onSelectSiteItinerary,
+  onOpenArticle,
+}: SacredSitesSectionProps) {
   const [activeSite, setActiveSite] = useState<SacredSite | null>(null);
 
   useEffect(() => {
     if (!activeSite) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setActiveSite(null);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [activeSite]);
+
+  const relatedArticles = activeSite
+    ? articles.filter((a) => a.linked_holy_site_code === activeSite.id)
+    : [];
 
   return (
     <section
@@ -46,53 +62,60 @@ export function SacredSitesSection({ onSelectSiteItinerary }: SacredSitesSection
 
         {/* 2x2 Curatorial Grid of the Four Sacred Sites */}
         <div className="mt-10 sm:mt-12 grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-10">
-          {SACRED_SITES.map((site) => (
-            <article
-              key={site.id}
-              className="group bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] overflow-hidden flex flex-col transition-colors duration-200 hover:border-[#C9963B]"
-            >
-              <div className="relative aspect-[4/3] overflow-hidden bg-[#EBE2D3]">
-                <ResilientImage
-                  src={site.image}
-                  alt={site.imageAlt}
-                  fallbackTitle={site.name}
-                  className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                />
-                <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#2A1E17]/65 to-transparent pointer-events-none" />
-                <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between text-xs text-[#FAF7F2]">
-                  <span className="font-medium tracking-wide">
-                    {site.order} · {site.meaning}
-                  </span>
-                  <span className="text-[#FAF7F2]/90">{site.location}</span>
-                </div>
-              </div>
+          {SACRED_SITES.map((site) => {
+            const siteArticlesCount = articles.filter(
+              (a) => a.linked_holy_site_code === site.id
+            ).length;
 
-              <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="font-serif text-2xl sm:text-[1.75rem] font-semibold text-[#2A1E17] leading-snug">
-                    {site.name}
-                  </h3>
-                  <p className="mt-2.5 text-sm sm:text-[15px] leading-relaxed text-[#57473D]">
-                    {site.shortDesc}
-                  </p>
+            return (
+              <article
+                key={site.id}
+                className="group bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] overflow-hidden flex flex-col transition-colors duration-200 hover:border-[#C9963B]"
+              >
+                <div className="relative aspect-[4/3] overflow-hidden bg-[#EBE2D3]">
+                  <ResilientImage
+                    src={site.image}
+                    alt={site.imageAlt}
+                    fallbackTitle={site.name}
+                    className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#2A1E17]/65 to-transparent pointer-events-none" />
+                  <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between text-xs text-[#FAF7F2]">
+                    <span className="font-medium tracking-wide">
+                      {site.order} · {site.meaning}
+                    </span>
+                    <span className="text-[#FAF7F2]/90">{site.location}</span>
+                  </div>
                 </div>
 
-                <div className="mt-5 pt-4 border-t border-[#E4D9C8] flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-[#7A6A5F] tabular-nums">
-                    Lịch viếng: {site.itineraryDays}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSite(site)}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] py-1.5 text-sm font-medium text-[#6E2220] hover:text-[#965310] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
-                  >
-                    <span>Chi tiết thánh tích</span>
-                    <ArrowRight className="w-4 h-4 shrink-0" />
-                  </button>
+                <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-serif text-2xl sm:text-[1.75rem] font-semibold text-[#2A1E17] leading-snug">
+                      {site.name}
+                    </h3>
+                    <p className="mt-2.5 text-sm sm:text-[15px] leading-relaxed text-[#57473D]">
+                      {site.shortDesc}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 pt-4 border-t border-[#E4D9C8] flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-[#7A6A5F] tabular-nums">
+                      Lịch viếng: {site.itineraryDays}
+                      {siteArticlesCount > 0 ? ` · ${siteArticlesCount} tư liệu` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSite(site)}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] py-1.5 text-sm font-medium text-[#6E2220] hover:text-[#965310] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
+                    >
+                      <span>Chi tiết thánh tích</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
 
         <DharmaDivider className="my-12 sm:my-16" />
@@ -150,7 +173,7 @@ export function SacredSitesSection({ onSelectSiteItinerary }: SacredSitesSection
         </div>
       </div>
 
-      {/* Sacred Site Detail Modal */}
+      {/* Sacred Site Detail Modal — Fixed Inner Scroll Pane (Zero Corner Clipping) */}
       {activeSite && (
         <div
           role="dialog"
@@ -160,10 +183,11 @@ export function SacredSitesSection({ onSelectSiteItinerary }: SacredSitesSection
           onClick={() => setActiveSite(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#FAF7F2] rounded-t-xl sm:rounded-xl border border-[#E4D9C8]"
+            className="w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden bg-[#FAF7F2] rounded-t-xl sm:rounded-xl border border-[#E4D9C8]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative aspect-[16/9] bg-[#EBE2D3]">
+            {/* Fixed Top Image Header */}
+            <div className="relative aspect-[16/9] shrink-0 bg-[#EBE2D3]">
               <ResilientImage
                 src={activeSite.image}
                 alt={activeSite.imageAlt}
@@ -174,13 +198,14 @@ export function SacredSitesSection({ onSelectSiteItinerary }: SacredSitesSection
                 type="button"
                 aria-label="Đóng thông tin thánh tích"
                 onClick={() => setActiveSite(null)}
-                className="absolute top-3 right-3 w-11 h-11 rounded-full bg-[#2A1E17]/75 text-[#FAF7F2] flex items-center justify-center hover:bg-[#2A1E17] transition-colors focus-visible:outline-2 focus-visible:outline-[#FAF7F2]"
+                className="absolute top-3 right-3 w-11 h-11 rounded-full bg-[#2A1E17]/80 text-[#FAF7F2] flex items-center justify-center hover:bg-[#2A1E17] transition-colors focus-visible:outline-2 focus-visible:outline-[#FAF7F2]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-5 sm:p-7">
+            {/* Clean Scrollable Body Pane */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-7">
               <p className="text-xs font-medium text-[#965310]">
                 {activeSite.order} · Thánh tích {activeSite.meaning} · {activeSite.location}
               </p>
@@ -208,6 +233,38 @@ export function SacredSitesSection({ onSelectSiteItinerary }: SacredSitesSection
                   ))}
                 </ul>
               </div>
+
+              {/* 2-way Cross-Links to Cẩm nang Articles & Videos */}
+              {relatedArticles.length > 0 && (
+                <div className="mt-6 pt-5 border-t border-[#E4D9C8]">
+                  <h4 className="text-sm font-semibold text-[#2A1E17] flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-[#965310]" />
+                    <span>Tư liệu & video liên quan về {activeSite.name}</span>
+                  </h4>
+                  <ul className="mt-3 divide-y divide-[#E4D9C8]/75 border-y border-[#E4D9C8]/75">
+                    {relatedArticles.map((art) => (
+                      <li key={art.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveSite(null);
+                            onOpenArticle(art.slug);
+                          }}
+                          className="w-full py-3 text-left flex items-center justify-between gap-3 group hover:bg-[#F2EBE0]/50 px-2 -mx-2 rounded transition-colors"
+                        >
+                          <span className="flex items-start gap-2.5 min-w-0">
+                            <PlayCircle className="w-4 h-4 text-[#6E2220] shrink-0 mt-0.5" />
+                            <span className="text-sm font-medium text-[#2A1E17] group-hover:text-[#6E2220] leading-snug">
+                              {art.title}
+                            </span>
+                          </span>
+                          <ArrowRight className="w-4 h-4 text-[#7A6A5F] group-hover:text-[#6E2220] shrink-0" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className="mt-7 pt-5 border-t border-[#E4D9C8] flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
                 <button

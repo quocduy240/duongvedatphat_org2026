@@ -208,6 +208,7 @@ export interface AdminRepository {
     admin_user_id: string;
     password_hash: string;
   }): Promise<void>;
+  markEmailVerified(adminUserId: string): Promise<void>;
   markMustChangePassword(adminUserId: string, mustChange: boolean): Promise<void>;
   createAdminOtp(input: {
     admin_user_id: string;
@@ -224,7 +225,7 @@ export interface AdminRepository {
 }
 
 export interface BookingNotificationEmailPayload {
-  toEmail: string;
+  toEmail: string | string[];
   bookingCode: string;
   contactName: string;
   contactPhone: string;
@@ -286,4 +287,25 @@ export interface StoragePort {
 
 export interface TurnstilePort {
   verifyToken(token: string, remoteIp: string | null): Promise<boolean>;
+}
+
+export interface GoogleVerifiedProfile {
+  sub: string;
+  email: string;
+  emailVerified: boolean;
+  fullName: string;
+}
+
+export interface GoogleOAuthPort {
+  isConfigured(): boolean;
+  buildAuthorizeUrl(params: {
+    redirectUri: string;
+    state: string;
+    codeChallenge: string;
+  }): string;
+  exchangeCodeForProfile(params: {
+    code: string;
+    codeVerifier: string;
+    redirectUri: string;
+  }): Promise<GoogleVerifiedProfile>;
 }

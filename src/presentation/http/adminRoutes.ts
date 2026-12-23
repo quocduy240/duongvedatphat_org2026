@@ -14,6 +14,10 @@ import {
   verifyAdminJwt,
 } from '../../infrastructure/crypto/jwt';
 import { isTrustedOrigin } from '../../infrastructure/http/securityHeaders';
+import {
+  buildOAuthStateCookie,
+  resolveCanonicalAppBaseUrl,
+} from '../../infrastructure/oauth/googleOAuth';
 import type { WorkerAppEnv } from './types';
 
 function getClientIp(request: Request): string | null {
@@ -44,7 +48,8 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
   // Enforce same-origin CSRF check on all cookie-based admin mutations
   app.use('*', async (c, next) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(c.req.method)) {
-      if (!isTrustedOrigin(c.req.raw)) {
+      const canonicalBase = resolveCanonicalAppBaseUrl(c.env);
+      if (!isTrustedOrigin(c.req.raw, canonicalBase)) {
         return c.json({ success: false, error: 'Origin không hợp lệ.' }, 403);
       }
     }
@@ -66,9 +71,27 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
       data: {
         has_admin: hasAdmin,
         authenticated: Boolean(session),
+        google_oauth_enabled: uc.isGoogleOAuthConfigured(),
+        google_auth_url_endpoint: '/api/v1/admin/auth/google/url',
         admin: session
           ? { id: session.sub, email: session.email, full_name: session.name, role: session.role }
           : null,
+      },
+    });
+  });
+
+  app.get('/auth/google/url', async (c) => {
+    const uc = buildUseCases(c.env);
+    const baseUrl = resolveCanonicalAppBaseUrl(c.env);
+    const redirectUri = `${baseUrl}/auth/callback`;
+    const { authorizeUrl, nonce } = await uc.startGoogleOAuthLogin(redirectUri);
+
+    c.header('Set-Cookie', buildOAuthStateCookie(nonce, isHttpsRequest(c.req.raw)));
+    return c.json({
+      success: true,
+      data: {
+        url: authorizeUrl,
+        redirect_uri: redirectUri,
       },
     });
   });
@@ -160,6 +183,7 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
       path.endsWith('/auth/status') ||
       path.endsWith('/auth/setup') ||
       path.endsWith('/auth/login') ||
+      path.endsWith('/auth/google/url') ||
       path.endsWith('/auth/complete-first-login') ||
       path.endsWith('/auth/resend-otp') ||
       path.endsWith('/auth/logout')

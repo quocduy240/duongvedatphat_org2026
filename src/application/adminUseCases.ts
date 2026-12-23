@@ -14,6 +14,7 @@ import type {
   CachePort,
   ContentRepository,
   EmailPort,
+  GoogleOAuthPort,
   StoragePort,
   TourRepository,
 } from '../domain/repositories';
@@ -37,7 +38,15 @@ import {
   verifyAdminJwt,
   type AdminJwtPayload,
 } from '../infrastructure/crypto/jwt';
+import {
+  generatePkcePair,
+  generateRandomHex,
+  sha256Hex,
+} from '../infrastructure/oauth/googleOAuth';
 import { DomainError, PUBLIC_TOUR_CACHE_KEY } from './publicUseCases';
+
+const GOOGLE_OAUTH_STATE_PREFIX = 'oauth:google:state:';
+const GOOGLE_OAUTH_STATE_TTL_SECONDS = 600;
 
 const OTP_TTL_MINUTES = 10;
 const MAX_OTP_ATTEMPTS = 5;
@@ -72,8 +81,153 @@ export class AdminUseCases {
     private readonly storage: StoragePort,
     private readonly jwtSecret: string,
     private readonly emailService: EmailPort,
-    private readonly adminInitialPassword?: string
+    private readonly adminInitialPassword?: string,
+    private readonly googleOAuth?: GoogleOAuthPort
   ) {}
+
+  isGoogleOAuthConfigured(): boolean {
+    return Boolean(this.googleOAuth?.isConfigured());
+  }
+
+  async startGoogleOAuthLogin(redirectUri: string): Promise<{
+    authorizeUrl: string;
+    nonce: string;
+  }> {
+    if (!this.googleOAuth || !this.googleOAuth.isConfigured()) {
+      throw new DomainError(
+        'Đăng nhập Google chưa được cấu hình (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).',
+        500
+      );
+    }
+
+    const state = generateRandomHex(32);
+    const nonce = generateRandomHex(32);
+    const nonceHash = await sha256Hex(nonce);
+    const { codeVerifier, codeChallenge } = await generatePkcePair();
+
+    await this.cache.putJson(
+      `${GOOGLE_OAUTH_STATE_PREFIX}${state}`,
+      {
+        nonceHash,
+        codeVerifier,
+        redirectUri,
+      },
+      GOOGLE_OAUTH_STATE_TTL_SECONDS
+    );
+
+    const authorizeUrl = this.googleOAuth.buildAuthorizeUrl({
+      redirectUri,
+      state,
+      codeChallenge,
+    });
+
+    return { authorizeUrl, nonce };
+  }
+
+  async completeGoogleOAuthCallback(params: {
+    code: string;
+    state: string;
+    cookieNonce: string | null;
+    remoteIp: string | null;
+  }): Promise<{
+    token: string;
+    admin: { id: string; email: string; full_name: string; role: AdminRole };
+  }> {
+    if (!this.googleOAuth || !this.googleOAuth.isConfigured()) {
+      throw new DomainError('Đăng nhập Google chưa được cấu hình trên máy chủ.', 500);
+    }
+
+    const cleanState = (params.state ?? '').trim();
+    const cleanCode = (params.code ?? '').trim();
+    const cleanNonce = (params.cookieNonce ?? '').trim();
+
+    if (!cleanState || !cleanCode || !cleanNonce) {
+      throw new DomainError('Thiếu tham số xác thực Google OAuth hoặc phiên đã hết hạn.', 400);
+    }
+
+    const stateKey = `${GOOGLE_OAUTH_STATE_PREFIX}${cleanState}`;
+    const stored = await this.cache.getJson<{
+      nonceHash: string;
+      codeVerifier: string;
+      redirectUri: string;
+    }>(stateKey);
+    // Single-use state: always delete immediately upon lookup
+    await this.cache.delete(stateKey);
+
+    if (!stored || !stored.nonceHash || !stored.codeVerifier || !stored.redirectUri) {
+      throw new DomainError('Mã phiên Google OAuth (state) không hợp lệ hoặc đã hết hạn.', 400);
+    }
+
+    const actualNonceHash = await sha256Hex(cleanNonce);
+    if (!constantTimeStringEqual(actualNonceHash, stored.nonceHash)) {
+      throw new DomainError('Xác thực trình duyệt (CSRF state) không khớp. Vui lòng thử lại.', 400);
+    }
+
+    const profile = await this.googleOAuth.exchangeCodeForProfile({
+      code: cleanCode,
+      codeVerifier: stored.codeVerifier,
+      redirectUri: stored.redirectUri,
+    });
+
+    const normalizedEmail = profile.email.trim().toLowerCase();
+    if (!profile.emailVerified || !normalizedEmail) {
+      throw new DomainError('Tài khoản Google chưa xác minh địa chỉ Gmail chính chủ.', 403);
+    }
+
+    const admin = await this.adminRepo.findAdminByEmail(normalizedEmail);
+    if (!admin || !admin.is_active) {
+      await this.adminRepo.appendAuditLog({
+        admin_user_id: null,
+        action: 'ADMIN_GOOGLE_LOGIN_DENIED',
+        target_type: 'admin_user',
+        target_id: normalizedEmail,
+        metadata_json: JSON.stringify({ email: normalizedEmail, google_sub: profile.sub }),
+        ip_address: params.remoteIp,
+      });
+      throw new DomainError(
+        `Tài khoản Gmail (${normalizedEmail}) chưa được cấp quyền quản trị Đường Về Đất Phật.`,
+        403
+      );
+    }
+
+    if (!admin.email_verified) {
+      await this.adminRepo.markEmailVerified(admin.id);
+    }
+
+    const token = await signAdminJwt(
+      {
+        sub: admin.id,
+        email: admin.email,
+        name: admin.full_name,
+        role: admin.role,
+        purpose: 'admin_session',
+      },
+      this.jwtSecret
+    );
+
+    await this.adminRepo.appendAuditLog({
+      admin_user_id: admin.id,
+      action: 'ADMIN_GOOGLE_LOGIN',
+      target_type: 'admin_user',
+      target_id: admin.id,
+      metadata_json: JSON.stringify({
+        email: admin.email,
+        role: admin.role,
+        google_sub: profile.sub,
+      }),
+      ip_address: params.remoteIp,
+    });
+
+    return {
+      token,
+      admin: {
+        id: admin.id,
+        email: admin.email,
+        full_name: admin.full_name,
+        role: admin.role,
+      },
+    };
+  }
 
   private requireSuperAdmin(admin: AdminJwtPayload): void {
     if (admin.role !== 'super_admin') {

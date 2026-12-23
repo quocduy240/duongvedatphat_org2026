@@ -18,6 +18,21 @@ function formatVnd(amount: number): string {
   return `${Math.floor(amount).toLocaleString('vi-VN')} VNĐ`;
 }
 
+export function parseEmailRecipients(to: string | string[]): string[] {
+  const rawList = Array.isArray(to) ? to : to.split(/[,;]+/);
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  for (const item of rawList) {
+    const cleaned = item.trim().toLowerCase();
+    if (!cleaned || seen.has(cleaned)) continue;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      seen.add(cleaned);
+      valid.push(cleaned);
+    }
+  }
+  return valid;
+}
+
 export function renderBookingNotificationEmail(payload: BookingNotificationEmailPayload): {
   subject: string;
   html: string;
@@ -28,7 +43,7 @@ export function renderBookingNotificationEmail(payload: BookingNotificationEmail
   const subject = `[Đường Về Đất Phật] Phiếu ghi danh mới ${payload.bookingCode} – ${payload.contactName} (${payload.pilgrimCount} người)`;
 
   const text = [
-    'Kính gửi Thanh Cư Sĩ (Tịnh Thanh),',
+    'Kính gửi Ban Tổ Chức (Thanh Cư Sĩ & Ban Điều Hành),',
     '',
     'Hệ thống duongvedatphat.org vừa ghi nhận một Phiếu ghi danh hành hương mới:',
     `- Mã giữ chỗ: ${payload.bookingCode}`,
@@ -58,7 +73,7 @@ export function renderBookingNotificationEmail(payload: BookingNotificationEmail
       <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;">Phiếu Ghi Danh Hành Hương Mới</h1>
     </div>
     <div style="padding:24px;">
-      <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Kính gửi <strong>Thanh Cư Sĩ</strong>, hệ thống vừa ghi nhận hồ sơ đăng ký mới từ trang web:</p>
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Kính gửi <strong>Ban Tổ Chức (Thanh Cư Sĩ &amp; Ban Điều Hành)</strong>, hệ thống vừa ghi nhận hồ sơ đăng ký mới từ trang web:</p>
       <table style="width:100%;border-collapse:collapse;font-size:14px;">
         <tr><td style="padding:8px 0;border-bottom:1px solid #E4D9C8;color:#7A6A5F;width:40%;">Mã giữ chỗ</td><td style="padding:8px 0;border-bottom:1px solid #E4D9C8;font-weight:700;color:#6E2220;">${escapeHtml(payload.bookingCode)}</td></tr>
         <tr><td style="padding:8px 0;border-bottom:1px solid #E4D9C8;color:#7A6A5F;">Họ tên / Pháp danh</td><td style="padding:8px 0;border-bottom:1px solid #E4D9C8;font-weight:600;">${escapeHtml(payload.contactName)}</td></tr>
@@ -127,11 +142,20 @@ export class WorkersEmailAdapter implements EmailPort {
   ) {}
 
   private async sendRawEmail(params: {
-    to: string;
+    to: string | string[];
     subject: string;
     html: string;
     text: string;
   }): Promise<EmailSendResult> {
+    const recipients = parseEmailRecipients(params.to);
+    if (recipients.length === 0) {
+      return {
+        sent: false,
+        provider: 'none',
+        error: 'Không có địa chỉ email người nhận hợp lệ.',
+      };
+    }
+
     if (this.config.resendApiKey) {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -141,7 +165,7 @@ export class WorkersEmailAdapter implements EmailPort {
         },
         body: JSON.stringify({
           from: this.config.fromAddress,
-          to: [params.to],
+          to: recipients,
           subject: params.subject,
           html: params.html,
           text: params.text,
@@ -167,7 +191,7 @@ export class WorkersEmailAdapter implements EmailPort {
         },
         body: JSON.stringify({
           sender: { name: senderName, email: senderEmail },
-          to: [{ email: params.to }],
+          to: recipients.map((email) => ({ email })),
           subject: params.subject,
           htmlContent: params.html,
           textContent: params.text,

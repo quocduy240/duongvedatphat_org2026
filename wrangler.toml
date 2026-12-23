@@ -30,7 +30,7 @@ crons = [
 [vars]
 PUBLIC_SITE_URL = "https://duongvedatphat.org"
 TURNSTILE_SITE_KEY = ""
-BOOKING_NOTIFY_EMAIL = "nguyenthanh770353@gmail.com"
+BOOKING_NOTIFY_EMAIL = "nguyenthanh770353@gmail.com,thanhthatthanhphat@gmail.com"
 EMAIL_FROM = "Đường Về Đất Phật <no-reply@duongvedatphat.org>"
 BANK_CODE = "REPLACE_BANK_BIN"
 BANK_ACCOUNT_NO = "REPLACE_ACCOUNT_NO"

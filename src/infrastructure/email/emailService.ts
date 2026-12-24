@@ -141,6 +141,10 @@ export class WorkersEmailAdapter implements EmailPort {
     }
   ) {}
 
+  isConfigured(): boolean {
+    return Boolean(this.config.resendApiKey || this.config.brevoApiKey);
+  }
+
   private async sendRawEmail(params: {
     to: string | string[];
     subject: string;

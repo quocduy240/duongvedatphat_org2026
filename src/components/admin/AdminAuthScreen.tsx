@@ -42,6 +42,7 @@ export function AdminAuthScreen({
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [emailMasked, setEmailMasked] = useState('');
   const [otpExpiresMinutes, setOtpExpiresMinutes] = useState(10);
+  const [otpSkipped, setOtpSkipped] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -91,11 +92,15 @@ export function AdminAuthScreen({
     try {
       const result = await loginAdminPassword({ email: email.trim(), password });
       if (result.requires_first_login_verification) {
+        const skipped = result.otp_skipped === true;
         setChallengeToken(result.challenge_token);
         setEmailMasked(result.email_masked);
         setOtpExpiresMinutes(result.expires_in_minutes);
+        setOtpSkipped(skipped);
         setInfoMessage(
-          `Đã gửi mã xác thực 6 chữ số tới Gmail ${result.email_masked}. Vui lòng nhập mã và đặt mật khẩu mới.`
+          skipped
+            ? 'Hệ thống chưa bật gửi email OTP. Vui lòng đặt mật khẩu mới để kích hoạt tài khoản quản trị.'
+            : `Đã gửi mã xác thực 6 chữ số tới Gmail ${result.email_masked}. Vui lòng nhập mã và đặt mật khẩu mới.`
         );
       } else {
         onAuthenticated(result.admin);
@@ -279,10 +284,23 @@ export function AdminAuthScreen({
               <div className="flex items-start gap-3 p-3.5 rounded-md bg-[#F2EBE0]/80 border border-[#C9963B]/50">
                 <MailCheck className="w-5 h-5 text-[#6E2220] shrink-0 mt-0.5" />
                 <div className="text-xs sm:text-sm text-[#3F2F26]">
-                  <p className="font-semibold text-[#2A1E17]">Xác minh Gmail chính chủ lần đầu</p>
+                  <p className="font-semibold text-[#2A1E17]">
+                    {otpSkipped
+                      ? 'Đổi mật khẩu kích hoạt lần đầu'
+                      : 'Xác minh Gmail chính chủ lần đầu'}
+                  </p>
                   <p className="mt-1">
-                    Nhập mã OTP 6 chữ số vừa gửi tới <strong>{emailMasked}</strong> (hiệu lực{' '}
-                    {otpExpiresMinutes} phút) và tạo mật khẩu mới của riêng bạn.
+                    {otpSkipped ? (
+                      <>
+                        Tạo mật khẩu mới cho tài khoản <strong>{emailMasked}</strong> (phiên kích
+                        hoạt có hiệu lực {otpExpiresMinutes} phút).
+                      </>
+                    ) : (
+                      <>
+                        Nhập mã OTP 6 chữ số vừa gửi tới <strong>{emailMasked}</strong> (hiệu lực{' '}
+                        {otpExpiresMinutes} phút) và tạo mật khẩu mới của riêng bạn.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -296,22 +314,24 @@ export function AdminAuthScreen({
                 </div>
               )}
 
-              <div>
-                <label htmlFor="otp-code" className="block text-sm font-medium text-[#2A1E17]">
-                  Mã xác thực 6 chữ số từ Gmail
-                </label>
-                <input
-                  id="otp-code"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="000000"
-                  className="mt-1 w-full min-h-[46px] px-3.5 py-2 rounded-md border border-[#D8CBB8] text-center text-lg font-mono tracking-[0.35em]"
-                />
-              </div>
+              {!otpSkipped && (
+                <div>
+                  <label htmlFor="otp-code" className="block text-sm font-medium text-[#2A1E17]">
+                    Mã xác thực 6 chữ số từ Gmail
+                  </label>
+                  <input
+                    id="otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    className="mt-1 w-full min-h-[46px] px-3.5 py-2 rounded-md border border-[#D8CBB8] text-center text-lg font-mono tracking-[0.35em]"
+                  />
+                </div>
+              )}
 
               <div>
                 <label htmlFor="new-pass" className="block text-sm font-medium text-[#2A1E17]">
@@ -349,7 +369,11 @@ export function AdminAuthScreen({
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 min-h-[46px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] disabled:opacity-60"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Xác nhận OTP &amp; lưu mật khẩu mới</span>
+                <span>
+                  {otpSkipped
+                    ? 'Lưu mật khẩu mới & đăng nhập'
+                    : 'Xác nhận OTP & lưu mật khẩu mới'}
+                </span>
               </button>
 
               <div className="flex items-center justify-between pt-2 text-xs">
@@ -357,6 +381,7 @@ export function AdminAuthScreen({
                   type="button"
                   onClick={() => {
                     setChallengeToken(null);
+                    setOtpSkipped(false);
                     setOtpCode('');
                     setErrorMessage('');
                   }}
@@ -364,14 +389,16 @@ export function AdminAuthScreen({
                 >
                   Quay lại đăng nhập
                 </button>
-                <button
-                  type="button"
-                  disabled={resendingOtp}
-                  onClick={handleResendOtp}
-                  className="font-medium text-[#6E2220] hover:underline disabled:opacity-50"
-                >
-                  {resendingOtp ? 'Đang gửi lại...' : 'Gửi lại mã OTP 6 số'}
-                </button>
+                {!otpSkipped && (
+                  <button
+                    type="button"
+                    disabled={resendingOtp}
+                    onClick={handleResendOtp}
+                    className="font-medium text-[#6E2220] hover:underline disabled:opacity-50"
+                  >
+                    {resendingOtp ? 'Đang gửi lại...' : 'Gửi lại mã OTP 6 số'}
+                  </button>
+                )}
               </div>
             </form>
           ) : (

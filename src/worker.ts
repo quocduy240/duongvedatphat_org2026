@@ -148,7 +148,8 @@ function buildAdminUseCases(env: WorkerBindings): AdminUseCases {
     env.JWT_SECRET,
     buildEmailService(env),
     env.ADMIN_INITIAL_PASSWORD,
-    buildGoogleOAuthService(env)
+    buildGoogleOAuthService(env),
+    env.ALLOW_FIRST_LOGIN_WITHOUT_EMAIL_OTP === 'true'
   );
 }
 
@@ -231,8 +232,8 @@ app.onError((err, c) => {
       err.statusCode as 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503
     );
   }
-  const message = err instanceof Error ? err.message : 'Lỗi hệ thống không xác định.';
-  return c.json({ success: false, error: message }, 500);
+  console.error('[worker] unhandled error', err instanceof Error ? err.message : err);
+  return c.json({ success: false, error: 'Lỗi hệ thống. Vui lòng thử lại sau.' }, 500);
 });
 
 app.get('/api/v1/health', (c) => c.json({ ok: true }));

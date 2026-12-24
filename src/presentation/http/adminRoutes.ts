@@ -131,6 +131,7 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
           challenge_token: result.challenge_token,
           email_masked: result.email_masked,
           expires_in_minutes: result.expires_in_minutes,
+          otp_skipped: result.otp_skipped === true,
         },
       });
     }

@@ -248,6 +248,7 @@ export interface EmailSendResult {
 }
 
 export interface EmailPort {
+  isConfigured?(): boolean;
   sendBookingNotification(payload: BookingNotificationEmailPayload): Promise<EmailSendResult>;
   sendAdminLoginOtp(params: {
     toEmail: string;

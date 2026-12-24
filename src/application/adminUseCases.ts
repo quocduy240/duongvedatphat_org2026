@@ -64,6 +64,7 @@ export type AdminLoginResult =
       challenge_token: string;
       email_masked: string;
       expires_in_minutes: number;
+      otp_skipped?: boolean;
     }
   | {
       requires_first_login_verification: false;
@@ -82,8 +83,21 @@ export class AdminUseCases {
     private readonly jwtSecret: string,
     private readonly emailService: EmailPort,
     private readonly adminInitialPassword?: string,
-    private readonly googleOAuth?: GoogleOAuthPort
+    private readonly googleOAuth?: GoogleOAuthPort,
+    private readonly allowFirstLoginWithoutEmailOtp = false
   ) {}
+
+  /**
+   * Opt-in degraded mode (ALLOW_FIRST_LOGIN_WITHOUT_EMAIL_OTP=true): only active while
+   * no email provider key is configured. Never applies once Resend/Brevo is set.
+   */
+  private canSkipFirstLoginOtp(): boolean {
+    return (
+      this.allowFirstLoginWithoutEmailOtp &&
+      typeof this.emailService.isConfigured === 'function' &&
+      this.emailService.isConfigured() === false
+    );
+  }
 
   isGoogleOAuthConfigured(): boolean {
     return Boolean(this.googleOAuth?.isConfigured());
@@ -240,7 +254,32 @@ export class AdminUseCases {
     email: string;
     full_name: string;
     role: AdminRole;
-  }): Promise<{ challenge_token: string; email_masked: string; expires_in_minutes: number }> {
+  }): Promise<{
+    challenge_token: string;
+    email_masked: string;
+    expires_in_minutes: number;
+    otp_skipped?: boolean;
+  }> {
+    if (this.canSkipFirstLoginOtp()) {
+      const skipToken = await signAdminJwt(
+        {
+          sub: admin.id,
+          email: admin.email,
+          name: admin.full_name,
+          role: admin.role,
+          purpose: 'first_login_verify',
+        },
+        this.jwtSecret,
+        15 * 60
+      );
+      return {
+        challenge_token: skipToken,
+        email_masked: maskEmail(admin.email),
+        expires_in_minutes: 15,
+        otp_skipped: true,
+      };
+    }
+
     const otpCode = generateSixDigitOtp();
     const codeHash = await hashOtpCode(otpCode, admin.id, this.jwtSecret);
     const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000).toISOString();
@@ -391,10 +430,15 @@ export class AdminUseCases {
       const challenge = await this.issueAndEmailFirstLoginOtp(admin);
       await this.adminRepo.appendAuditLog({
         admin_user_id: admin.id,
-        action: 'ADMIN_FIRST_LOGIN_OTP_SENT',
+        action: challenge.otp_skipped
+          ? 'ADMIN_FIRST_LOGIN_OTP_SKIPPED'
+          : 'ADMIN_FIRST_LOGIN_OTP_SENT',
         target_type: 'admin_user',
         target_id: admin.id,
-        metadata_json: JSON.stringify({ email: admin.email }),
+        metadata_json: JSON.stringify({
+          email: admin.email,
+          otp_skipped: Boolean(challenge.otp_skipped),
+        }),
         ip_address: remoteIp,
       });
 
@@ -481,35 +525,47 @@ export class AdminUseCases {
       throw new DomainError('Tài khoản quản trị không tồn tại hoặc đã bị khóa.', 401);
     }
 
-    const otpRecord = await this.adminRepo.findLatestActiveOtp(admin.id, 'first_login');
-    if (!otpRecord) {
-      throw new DomainError('Không tìm thấy mã xác thực hợp lệ. Vui lòng yêu cầu gửi lại mã mới.', 400);
-    }
+    const skipOtp = this.canSkipFirstLoginOtp() && !(input.otp_code ?? '').trim();
+    const otpRecord = skipOtp
+      ? null
+      : await this.adminRepo.findLatestActiveOtp(admin.id, 'first_login');
 
-    if (Date.now() > new Date(otpRecord.expires_at).getTime()) {
-      throw new DomainError('Mã xác thực 6 chữ số đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.', 400);
-    }
+    if (!skipOtp) {
+      if (!otpRecord) {
+        throw new DomainError(
+          'Không tìm thấy mã xác thực hợp lệ. Vui lòng yêu cầu gửi lại mã mới.',
+          400
+        );
+      }
 
-    if (otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
-      throw new DomainError(
-        'Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng yêu cầu gửi mã xác thực mới.',
-        429
+      if (Date.now() > new Date(otpRecord.expires_at).getTime()) {
+        throw new DomainError(
+          'Mã xác thực 6 chữ số đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.',
+          400
+        );
+      }
+
+      if (otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
+        throw new DomainError(
+          'Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng yêu cầu gửi mã xác thực mới.',
+          429
+        );
+      }
+
+      const otpValid = await verifyOtpCode(
+        input.otp_code ?? '',
+        admin.id,
+        otpRecord.code_hash,
+        this.jwtSecret
       );
-    }
-
-    const otpValid = await verifyOtpCode(
-      input.otp_code ?? '',
-      admin.id,
-      otpRecord.code_hash,
-      this.jwtSecret
-    );
-    if (!otpValid) {
-      await this.adminRepo.incrementOtpAttempts(otpRecord.id);
-      const remaining = Math.max(0, MAX_OTP_ATTEMPTS - (otpRecord.attempts + 1));
-      throw new DomainError(
-        `Mã xác thực 6 chữ số không đúng (còn ${remaining} lần thử).`,
-        400
-      );
+      if (!otpValid) {
+        await this.adminRepo.incrementOtpAttempts(otpRecord.id);
+        const remaining = Math.max(0, MAX_OTP_ATTEMPTS - (otpRecord.attempts + 1));
+        throw new DomainError(
+          `Mã xác thực 6 chữ số không đúng (còn ${remaining} lần thử).`,
+          400
+        );
+      }
     }
 
     const newPassword = input.new_password ?? '';
@@ -529,7 +585,9 @@ export class AdminUseCases {
     }
 
     const newHash = await hashPassword(newPassword);
-    await this.adminRepo.consumeOtp(otpRecord.id);
+    if (otpRecord) {
+      await this.adminRepo.consumeOtp(otpRecord.id);
+    }
     await this.adminRepo.completeFirstLoginCredentials({
       admin_user_id: admin.id,
       password_hash: newHash,
@@ -551,7 +609,7 @@ export class AdminUseCases {
       action: 'ADMIN_EMAIL_VERIFIED_AND_PASSWORD_CHANGED',
       target_type: 'admin_user',
       target_id: admin.id,
-      metadata_json: JSON.stringify({ email: admin.email }),
+      metadata_json: JSON.stringify({ email: admin.email, otp_skipped: skipOtp }),
       ip_address: remoteIp,
     });
 

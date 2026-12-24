@@ -38,6 +38,7 @@ export type AdminLoginResponse =
       challenge_token: string;
       email_masked: string;
       expires_in_minutes: number;
+      otp_skipped?: boolean;
     }
   | {
       requires_first_login_verification: false;

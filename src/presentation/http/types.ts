@@ -9,6 +9,7 @@ export interface WorkerBindings {
   ADMIN_INITIAL_PASSWORD?: string;
   RESEND_API_KEY?: string;
   BREVO_API_KEY?: string;
+  ALLOW_FIRST_LOGIN_WITHOUT_EMAIL_OTP?: string;
   EMAIL_FROM?: string;
   BOOKING_NOTIFY_EMAIL?: string;
   TURNSTILE_SECRET_KEY?: string;

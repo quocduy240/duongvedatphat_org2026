@@ -504,6 +504,8 @@ export interface GoogleOAuthPort {
     redirectUri: string;
     state: string;
     codeChallenge: string;
+    prompt?: 'none' | 'select_account' | 'consent';
+    loginHint?: string;
   }): string;
   exchangeCodeForProfile(params: {
     code: string;

@@ -104,22 +104,29 @@ export function renderOAuthCallbackHtml(params: {
   success: boolean;
   scriptNonce: string;
   errorMessage?: string;
+  silentFallback?: boolean;
 }): string {
   const errorText = params.errorMessage || 'Đăng nhập Google không thành công.';
   const payload = params.success
     ? { type: 'OAUTH_AUTH_SUCCESS' }
-    : {
-        type: 'OAUTH_AUTH_ERROR',
-        error: errorText,
-      };
+    : params.silentFallback
+      ? { type: 'OAUTH_SILENT_REQUIRED' }
+      : {
+          type: 'OAUTH_AUTH_ERROR',
+          error: errorText,
+        };
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
   const redirectTarget = params.success
     ? '/admin'
-    : `/admin?oauth_error=${encodeURIComponent(errorText)}`;
+    : params.silentFallback
+      ? '/admin?auto_login=manual'
+      : `/admin?oauth_error=${encodeURIComponent(errorText)}`;
   const safeRedirectJson = JSON.stringify(redirectTarget).replace(/</g, '\\u003c');
   const statusText = params.success
     ? 'Đăng nhập Google thành công. Đang chuyển về trang quản trị...'
-    : errorText;
+    : params.silentFallback
+      ? 'Đang chuyển về màn hình đăng nhập Google quản trị...'
+      : errorText;
 
   return `<!doctype html>
 <html lang="vi">
@@ -164,6 +171,8 @@ export class WorkersGoogleOAuthAdapter implements GoogleOAuthPort {
     redirectUri: string;
     state: string;
     codeChallenge: string;
+    prompt?: 'none' | 'select_account' | 'consent';
+    loginHint?: string;
   }): string {
     const query = new URLSearchParams({
       client_id: this.clientId,
@@ -173,9 +182,15 @@ export class WorkersGoogleOAuthAdapter implements GoogleOAuthPort {
       state: params.state,
       code_challenge: params.codeChallenge,
       code_challenge_method: 'S256',
-      prompt: 'select_account',
       access_type: 'online',
     });
+    if (params.prompt) {
+      query.set('prompt', params.prompt);
+    }
+    const cleanHint = (params.loginHint ?? '').trim().toLowerCase();
+    if (cleanHint && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanHint) && cleanHint.length <= 120) {
+      query.set('login_hint', cleanHint);
+    }
     return `${GOOGLE_AUTHORIZE_URL}?${query.toString()}`;
   }
 

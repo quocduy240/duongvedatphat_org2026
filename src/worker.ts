@@ -232,6 +232,18 @@ function buildVisaPackUseCase(env: WorkerBindings): BuildVisaPackUseCase {
 }
 
 function buildAdminUseCases(env: WorkerBindings): AdminUseCases {
+  if (!env.DB) {
+    throw new DomainError(
+      'Máy chủ chưa gắn kết nối cơ sở dữ liệu D1 (DB binding). Vui lòng kiểm tra cấu hình wrangler.toml của worker duongvedatphatorg2026.',
+      503
+    );
+  }
+  if (!env.KV) {
+    throw new DomainError(
+      'Máy chủ chưa gắn kết nối Cloudflare KV (KV binding). Vui lòng kiểm tra cấu hình wrangler.toml của worker duongvedatphatorg2026.',
+      503
+    );
+  }
   if (!env.JWT_SECRET || env.JWT_SECRET.length < 16) {
     throw new DomainError(
       'Máy chủ chưa cấu hình JWT_SECRET (tối thiểu 16 ký tự). Vui lòng thiết lập qua wrangler secret put JWT_SECRET.',
@@ -254,6 +266,13 @@ function buildAdminUseCases(env: WorkerBindings): AdminUseCases {
   );
 }
 
+const SILENT_OAUTH_INTERACTION_ERRORS = new Set([
+  'login_required',
+  'interaction_required',
+  'consent_required',
+  'account_selection_required',
+]);
+
 async function handleGoogleOAuthCallback(c: Context<WorkerAppEnv>): Promise<Response> {
   const https = isHttpsRequest(c.req.raw);
   const scriptNonce = generateRandomHex(16);
@@ -270,11 +289,33 @@ async function handleGoogleOAuthCallback(c: Context<WorkerAppEnv>): Promise<Resp
   const cookieNonce = extractCookieValue(c.req.header('Cookie'), OAUTH_STATE_COOKIE_NAME);
 
   if (oauthError) {
+    if (SILENT_OAUTH_INTERACTION_ERRORS.has(oauthError) && state) {
+      try {
+        const uc = buildAdminUseCases(c.env);
+        const wasSilent = await uc.consumeSilentOAuthState(state);
+        if (wasSilent) {
+          return new Response(
+            renderOAuthCallbackHtml({
+              success: false,
+              silentFallback: true,
+              scriptNonce,
+            }),
+            { status: 200, headers }
+          );
+        }
+      } catch {
+        // Fall through to standard error rendering
+      }
+    }
+
     return new Response(
       renderOAuthCallbackHtml({
         success: false,
         scriptNonce,
-        errorMessage: `Google từ chối đăng nhập (${oauthError}).`,
+        errorMessage:
+          oauthError === 'access_denied'
+            ? 'Bạn đã hủy đăng nhập Google.'
+            : `Google từ chối đăng nhập (${oauthError}).`,
       }),
       { status: 400, headers }
     );
@@ -333,7 +374,18 @@ app.onError((err, c) => {
       err.statusCode as 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503
     );
   }
-  console.error('[worker] unhandled error', err instanceof Error ? err.message : err);
+  const rawMessage = err instanceof Error ? err.message : String(err ?? '');
+  console.error('[worker] unhandled error', rawMessage);
+  if (/D1_ERROR|no such table|no such column|SQLITE_/i.test(rawMessage)) {
+    return c.json(
+      {
+        success: false,
+        error:
+          'Cơ sở dữ liệu D1 chưa đồng bộ bảng dữ liệu. Vui lòng chạy lại schema.sql trên Cloudflare D1 (duongvedatphatorg2026-db) hoặc thử tải lại.',
+      },
+      503
+    );
+  }
   return c.json({ success: false, error: 'Lỗi hệ thống. Vui lòng thử lại sau.' }, 500);
 });
 

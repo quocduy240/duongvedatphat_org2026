@@ -1414,9 +1414,71 @@ export class D1ContentRepository implements ContentRepository {
 }
 
 export class D1AdminRepository implements AdminRepository {
+  private schemaReadyPromise: Promise<void> | null = null;
+
   constructor(private readonly db: D1Database) {}
 
+  private ensureAdminSchema(): Promise<void> {
+    if (!this.schemaReadyPromise) {
+      this.schemaReadyPromise = (async () => {
+        await this.db
+          .prepare(
+            `CREATE TABLE IF NOT EXISTS admin_users (
+              id TEXT PRIMARY KEY,
+              email TEXT UNIQUE NOT NULL,
+              full_name TEXT NOT NULL,
+              password_hash TEXT NOT NULL DEFAULT '',
+              role TEXT NOT NULL DEFAULT 'admin',
+              must_change_password INTEGER NOT NULL DEFAULT 0,
+              email_verified INTEGER NOT NULL DEFAULT 1,
+              is_active INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )`
+          )
+          .run();
+
+        await this.db
+          .prepare(
+            `CREATE TABLE IF NOT EXISTS admin_otp_codes (
+              id TEXT PRIMARY KEY,
+              admin_user_id TEXT NOT NULL,
+              email TEXT NOT NULL,
+              code_hash TEXT NOT NULL,
+              purpose TEXT NOT NULL DEFAULT 'first_login',
+              expires_at TEXT NOT NULL,
+              attempts INTEGER NOT NULL DEFAULT 0,
+              consumed_at TEXT,
+              created_at TEXT NOT NULL,
+              FOREIGN KEY (admin_user_id) REFERENCES admin_users(id) ON DELETE CASCADE
+            )`
+          )
+          .run();
+
+        await this.db
+          .prepare(
+            `CREATE TABLE IF NOT EXISTS audit_logs (
+              id TEXT PRIMARY KEY,
+              admin_user_id TEXT,
+              action TEXT NOT NULL,
+              target_type TEXT NOT NULL,
+              target_id TEXT NOT NULL,
+              metadata_json TEXT NOT NULL DEFAULT '{}',
+              ip_address TEXT,
+              created_at TEXT NOT NULL
+            )`
+          )
+          .run();
+      })().catch((err) => {
+        this.schemaReadyPromise = null;
+        throw err;
+      });
+    }
+    return this.schemaReadyPromise;
+  }
+
   async countAdminUsers(): Promise<number> {
+    await this.ensureAdminSchema();
     const row = await this.db
       .prepare('SELECT COUNT(*) as total FROM admin_users')
       .first<{ total: number }>();
@@ -1424,6 +1486,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async listAdminUsers(): Promise<AdminUserEntity[]> {
+    await this.ensureAdminSchema();
     const { results } = await this.db
       .prepare('SELECT * FROM admin_users ORDER BY role DESC, created_at ASC')
       .all<Record<string, unknown>>();
@@ -1431,6 +1494,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async findAdminByEmail(email: string): Promise<AdminUserEntity | null> {
+    await this.ensureAdminSchema();
     const row = await this.db
       .prepare('SELECT * FROM admin_users WHERE lower(email) = lower(?) LIMIT 1')
       .bind(email.trim())
@@ -1439,6 +1503,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async findAdminById(id: string): Promise<AdminUserEntity | null> {
+    await this.ensureAdminSchema();
     const row = await this.db
       .prepare('SELECT * FROM admin_users WHERE id = ? LIMIT 1')
       .bind(id)
@@ -1454,11 +1519,12 @@ export class D1AdminRepository implements AdminRepository {
     must_change_password?: boolean;
     email_verified?: boolean;
   }): Promise<AdminUserEntity> {
+    await this.ensureAdminSchema();
     const id = `adm_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const cleanEmail = input.email.trim().toLowerCase();
-    const mustChange = input.must_change_password !== false;
-    const emailVerified = Boolean(input.email_verified);
+    const mustChange = input.must_change_password === true;
+    const emailVerified = input.email_verified !== false;
 
     await this.db
       .prepare(
@@ -1495,6 +1561,7 @@ export class D1AdminRepository implements AdminRepository {
     admin_user_id: string;
     password_hash: string;
   }): Promise<void> {
+    await this.ensureAdminSchema();
     const now = new Date().toISOString();
     await this.db
       .prepare(
@@ -1505,6 +1572,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async markEmailVerified(adminUserId: string): Promise<void> {
+    await this.ensureAdminSchema();
     const now = new Date().toISOString();
     await this.db
       .prepare('UPDATE admin_users SET email_verified = 1, updated_at = ? WHERE id = ?')
@@ -1513,6 +1581,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async markMustChangePassword(adminUserId: string, mustChange: boolean): Promise<void> {
+    await this.ensureAdminSchema();
     const now = new Date().toISOString();
     await this.db
       .prepare('UPDATE admin_users SET must_change_password = ?, updated_at = ? WHERE id = ?')
@@ -1527,6 +1596,7 @@ export class D1AdminRepository implements AdminRepository {
     purpose: string;
     expires_at: string;
   }): Promise<AdminOtpEntity> {
+    await this.ensureAdminSchema();
     const id = `otp_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     await this.db
@@ -1550,6 +1620,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async findLatestActiveOtp(adminUserId: string, purpose: string): Promise<AdminOtpEntity | null> {
+    await this.ensureAdminSchema();
     const row = await this.db
       .prepare(
         'SELECT * FROM admin_otp_codes WHERE admin_user_id = ? AND purpose = ? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1'
@@ -1560,6 +1631,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async incrementOtpAttempts(otpId: string): Promise<void> {
+    await this.ensureAdminSchema();
     await this.db
       .prepare('UPDATE admin_otp_codes SET attempts = attempts + 1 WHERE id = ?')
       .bind(otpId)
@@ -1567,6 +1639,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async consumeOtp(otpId: string): Promise<void> {
+    await this.ensureAdminSchema();
     const now = new Date().toISOString();
     await this.db
       .prepare('UPDATE admin_otp_codes SET consumed_at = ? WHERE id = ?')
@@ -1575,6 +1648,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async listRecentAuditLogs(limit: number): Promise<AuditLogEntity[]> {
+    await this.ensureAdminSchema();
     const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
     const { results } = await this.db
       .prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ?')
@@ -1584,6 +1658,7 @@ export class D1AdminRepository implements AdminRepository {
   }
 
   async appendAuditLog(input: Omit<AuditLogEntity, 'id' | 'created_at'>): Promise<void> {
+    await this.ensureAdminSchema();
     const id = `aud_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     await this.db

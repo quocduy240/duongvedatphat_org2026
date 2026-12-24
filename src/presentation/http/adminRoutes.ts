@@ -96,7 +96,19 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
     const uc = buildUseCases(c.env);
     const baseUrl = resolveCanonicalAppBaseUrl(c.env);
     const redirectUri = `${baseUrl}/auth/callback`;
-    const { authorizeUrl, nonce } = await uc.startGoogleOAuthLogin(redirectUri);
+    const rawMode = (c.req.query('mode') ?? 'default').trim().toLowerCase();
+    const mode: 'default' | 'silent' | 'select_account' =
+      rawMode === 'silent'
+        ? 'silent'
+        : rawMode === 'select_account'
+          ? 'select_account'
+          : 'default';
+    const loginHint = c.req.query('login_hint') ?? undefined;
+
+    const { authorizeUrl, nonce } = await uc.startGoogleOAuthLogin(redirectUri, {
+      mode,
+      loginHint,
+    });
 
     c.header('Cache-Control', 'no-store, max-age=0');
     c.header('Set-Cookie', buildOAuthStateCookie(nonce, isHttpsRequest(c.req.raw)));
@@ -105,6 +117,7 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
       data: {
         url: authorizeUrl,
         redirect_uri: redirectUri,
+        mode,
       },
     });
   });

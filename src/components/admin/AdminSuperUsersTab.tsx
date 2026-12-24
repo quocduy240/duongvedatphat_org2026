@@ -53,7 +53,9 @@ export function AdminSuperUsersTab() {
       setEmail('');
       setFullName('');
       setRole('admin');
-      setNotice('Đã cấp quyền Gmail quản trị mới. Tài khoản có thể đăng nhập bằng Google ngay hoặc dùng mật khẩu khởi tạo + OTP.');
+      setNotice(
+        'Đã cấp quyền Gmail quản trị mới. Tài khoản có thể đăng nhập trực tiếp bằng Gmail Google ngay lập tức (không cần mật khẩu hay OTP).'
+      );
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể thêm tài khoản quản trị.');

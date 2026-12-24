@@ -52,7 +52,7 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 export async function signAdminJwt(
   claims: Omit<AdminJwtPayload, 'iat' | 'exp' | 'purpose'> & { purpose?: AdminJwtPurpose },
   secret: string,
-  ttlSeconds = 60 * 60 * 12
+  ttlSeconds = 60 * 60 * 24 * 7
 ): Promise<string> {
   if (!secret || secret.length < 16) {
     throw new Error('JWT_SECRET must be configured with at least 16 characters.');
@@ -96,22 +96,22 @@ export async function verifyAdminJwt(
   const signatureBytes = base64UrlDecodeToBytes(signatureEncoded);
   if (!signatureBytes) return null;
 
-  const key = await importHmacKey(secret);
-  const sigCopy = new Uint8Array(signatureBytes.length);
-  sigCopy.set(signatureBytes);
-
-  const validSignature = await crypto.subtle.verify(
-    'HMAC',
-    key,
-    sigCopy,
-    new TextEncoder().encode(`${headerEncoded}.${payloadEncoded}`)
-  );
-  if (!validSignature) return null;
-
-  const payloadBytes = base64UrlDecodeToBytes(payloadEncoded);
-  if (!payloadBytes) return null;
-
   try {
+    const key = await importHmacKey(secret);
+    const sigCopy = new Uint8Array(signatureBytes.length);
+    sigCopy.set(signatureBytes);
+
+    const validSignature = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      sigCopy,
+      new TextEncoder().encode(`${headerEncoded}.${payloadEncoded}`)
+    );
+    if (!validSignature) return null;
+
+    const payloadBytes = base64UrlDecodeToBytes(payloadEncoded);
+    if (!payloadBytes) return null;
+
     const parsed = JSON.parse(new TextDecoder().decode(payloadBytes)) as Partial<AdminJwtPayload>;
     const now = Math.floor(Date.now() / 1000);
     const tokenPurpose: AdminJwtPurpose =
@@ -150,7 +150,12 @@ export function extractCookieValue(cookieHeader: string | undefined, name: strin
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     if (key === name) {
-      return decodeURIComponent(part.slice(idx + 1).trim());
+      const rawValue = part.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(rawValue);
+      } catch {
+        return rawValue;
+      }
     }
   }
   return null;
@@ -159,7 +164,7 @@ export function extractCookieValue(cookieHeader: string | undefined, name: strin
 export function buildAdminSessionCookie(
   token: string,
   isHttps: boolean,
-  maxAgeSeconds = 60 * 60 * 12
+  maxAgeSeconds = 60 * 60 * 24 * 7
 ): string {
   const attrs = [
     `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}`,

@@ -147,8 +147,21 @@ export function getAdminAuthStatus(): Promise<AdminAuthStatusResponse> {
   return adminFetchJson<AdminAuthStatusResponse>('/api/v1/admin/auth/status');
 }
 
-export function getGoogleOAuthUrl(): Promise<{ url: string; redirect_uri: string }> {
-  return adminFetchJson<{ url: string; redirect_uri: string }>('/api/v1/admin/auth/google/url');
+export function getGoogleOAuthUrl(options?: {
+  mode?: 'default' | 'silent' | 'select_account';
+  loginHint?: string;
+}): Promise<{ url: string; redirect_uri: string; mode?: string }> {
+  const qs = new URLSearchParams();
+  if (options?.mode && options.mode !== 'default') {
+    qs.set('mode', options.mode);
+  }
+  if (options?.loginHint?.trim()) {
+    qs.set('login_hint', options.loginHint.trim().toLowerCase());
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return adminFetchJson<{ url: string; redirect_uri: string; mode?: string }>(
+    `/api/v1/admin/auth/google/url${suffix}`
+  );
 }
 
 export function setupInitialAdmin(payload: {

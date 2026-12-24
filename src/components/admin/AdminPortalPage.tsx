@@ -60,6 +60,7 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
   const [adminUser, setAdminUser] = useState<AdminSessionUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
+  const [serverErrorMessage, setServerErrorMessage] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<AdminTabId>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -70,16 +71,28 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
   const checkAuth = useCallback(async () => {
     setCheckingAuth(true);
     setOfflineMessage(null);
+    setServerErrorMessage(null);
     try {
       const status = await getAdminAuthStatus();
       setAuthStatus(status);
-      setAdminUser(status.authenticated ? status.admin : null);
+      if (status.authenticated && status.admin) {
+        setAdminUser(status.admin);
+        try {
+          window.localStorage.setItem('dvdp_last_admin_email', status.admin.email);
+          window.sessionStorage.removeItem('dvdp_admin_logged_out');
+          window.sessionStorage.removeItem('dvdp_google_silent_attempted');
+        } catch {
+          // Ignore storage restrictions
+        }
+      } else {
+        setAdminUser(null);
+      }
     } catch (err) {
       setAdminUser(null);
       if (err instanceof ApiClientError && err.isNetworkOrOffline) {
         setOfflineMessage(err.message);
       } else {
-        setOfflineMessage(
+        setServerErrorMessage(
           err instanceof Error ? err.message : 'Không thể kiểm tra trạng thái phiên quản trị.'
         );
       }
@@ -112,6 +125,12 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
 
   const handleLogout = async () => {
     try {
+      window.sessionStorage.setItem('dvdp_admin_logged_out', '1');
+      window.sessionStorage.removeItem('dvdp_google_silent_attempted');
+    } catch {
+      // Ignore storage restrictions
+    }
+    try {
       await logoutAdmin();
     } catch {
       // Clear local session regardless
@@ -137,10 +156,7 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
       <AdminAuthScreen
         authStatus={authStatus}
         offlineMessage={offlineMessage}
-        onAuthenticated={(user) => {
-          setAdminUser(user);
-          setOfflineMessage(null);
-        }}
+        serverErrorMessage={serverErrorMessage}
         onRetryConnection={() => void checkAuth()}
         onNavigatePublic={onNavigatePublic}
       />

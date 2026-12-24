@@ -129,7 +129,13 @@ export class AdminUseCases {
     return Boolean(this.googleOAuth?.isConfigured());
   }
 
-  async startGoogleOAuthLogin(redirectUri: string): Promise<{
+  async startGoogleOAuthLogin(
+    redirectUri: string,
+    options?: {
+      mode?: 'default' | 'silent' | 'select_account';
+      loginHint?: string;
+    }
+  ): Promise<{
     authorizeUrl: string;
     nonce: string;
   }> {
@@ -139,6 +145,17 @@ export class AdminUseCases {
         500
       );
     }
+
+    const mode = options?.mode ?? 'default';
+    const isSilent = mode === 'silent';
+    const prompt: 'none' | 'select_account' | undefined =
+      mode === 'silent' ? 'none' : mode === 'select_account' ? 'select_account' : undefined;
+
+    const rawHint = (options?.loginHint ?? '').trim().toLowerCase();
+    const loginHint =
+      rawHint && rawHint.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawHint)
+        ? rawHint
+        : undefined;
 
     const state = generateRandomHex(32);
     const nonce = generateRandomHex(32);
@@ -151,6 +168,7 @@ export class AdminUseCases {
         nonceHash,
         codeVerifier,
         redirectUri,
+        silent: isSilent,
       },
       GOOGLE_OAUTH_STATE_TTL_SECONDS
     );
@@ -159,9 +177,22 @@ export class AdminUseCases {
       redirectUri,
       state,
       codeChallenge,
+      prompt,
+      loginHint,
     });
 
     return { authorizeUrl, nonce };
+  }
+
+  async consumeSilentOAuthState(state: string): Promise<boolean> {
+    const cleanState = (state ?? '').trim();
+    if (!cleanState) return false;
+    const stateKey = `${GOOGLE_OAUTH_STATE_PREFIX}${cleanState}`;
+    const stored = await this.cache.getJson<{ silent?: boolean }>(stateKey);
+    if (stored) {
+      await this.cache.delete(stateKey);
+    }
+    return stored?.silent === true;
   }
 
   async completeGoogleOAuthCallback(params: {
@@ -704,8 +735,8 @@ export class AdminUseCases {
       full_name: fullName,
       password_hash: '',
       role,
-      must_change_password: true,
-      email_verified: false,
+      must_change_password: false,
+      email_verified: true,
     });
 
     await this.adminRepo.appendAuditLog({

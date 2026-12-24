@@ -469,6 +469,7 @@ describe('Google OAuth 2.0 Admin Sign-In (PKCE, Browser-Bound CSRF State & 3-Gma
     expect(sessionCookie).toContain('SameSite=Lax');
     expect(sessionCookie).toContain('Secure');
     expect(sessionCookie).toContain('HttpOnly');
+    expect(sessionCookie).toContain('Max-Age=604800');
 
     const html = renderOAuthCallbackHtml({
       success: false,
@@ -477,6 +478,114 @@ describe('Google OAuth 2.0 Admin Sign-In (PKCE, Browser-Bound CSRF State & 3-Gma
     });
     expect(html).toContain('/admin?oauth_error=');
     expect(html).not.toContain('<script>alert(1)</script>');
+
+    const silentHtml = renderOAuthCallbackHtml({
+      success: false,
+      silentFallback: true,
+      scriptNonce: 'abc123',
+    });
+    expect(silentHtml).toContain('/admin?auto_login=manual');
+    expect(silentHtml).toContain('OAUTH_SILENT_REQUIRED');
+    expect(silentHtml).not.toContain('oauth_error=');
+  });
+
+  it('supports seamless default mode (no forced account chooser), silent prompt=none mode, select_account mode, and validated login_hint', async () => {
+    const { WorkersGoogleOAuthAdapter } = await import('../infrastructure/oauth/googleOAuth');
+    const { extractCookieValue } = await import('../infrastructure/crypto/jwt');
+    const { D1AdminRepository } = await import('../infrastructure/cloudflare/d1Repositories');
+
+    const adapter = new WorkersGoogleOAuthAdapter({
+      clientId: 'client-id-123',
+      clientSecret: 'client-secret-456',
+    });
+
+    const kvStore = new Map<string, unknown>();
+    const fakeCache: CachePort = {
+      async getJson<T>(key: string) {
+        return (kvStore.get(key) as T) ?? null;
+      },
+      async putJson(key: string, value: unknown) {
+        kvStore.set(key, value);
+      },
+      async delete(key: string) {
+        kvStore.delete(key);
+      },
+      async checkRateLimit() {
+        return { allowed: true, remaining: 9 };
+      },
+    };
+
+    const adminUc = new AdminUseCases(
+      {} as AdminRepository,
+      {} as TourRepository,
+      {} as BookingRepository,
+      {} as ContentRepository,
+      fakeCache,
+      {} as StoragePort,
+      TEST_JWT_SECRET,
+      {} as EmailPort,
+      undefined,
+      adapter
+    );
+
+    // Default mode: omits prompt so browser's active admin Gmail logs right in
+    const defaultRes = await adminUc.startGoogleOAuthLogin(
+      'https://duongvedatphat.org/auth/callback',
+      { mode: 'default', loginHint: 'thanhthatthanhphat@gmail.com' }
+    );
+    const defaultUrl = new URL(defaultRes.authorizeUrl);
+    expect(defaultUrl.searchParams.get('prompt')).toBeNull();
+    expect(defaultUrl.searchParams.get('login_hint')).toBe('thanhthatthanhphat@gmail.com');
+
+    // Silent mode: uses prompt=none and marks state as single-use silent
+    const silentRes = await adminUc.startGoogleOAuthLogin(
+      'https://duongvedatphat.org/auth/callback',
+      { mode: 'silent', loginHint: 'not-an-email' }
+    );
+    const silentUrl = new URL(silentRes.authorizeUrl);
+    const silentState = silentUrl.searchParams.get('state')!;
+    expect(silentUrl.searchParams.get('prompt')).toBe('none');
+    expect(silentUrl.searchParams.get('login_hint')).toBeNull();
+    expect(await adminUc.consumeSilentOAuthState(silentState)).toBe(true);
+    expect(await adminUc.consumeSilentOAuthState(silentState)).toBe(false);
+
+    // Explicit account switcher mode: uses prompt=select_account
+    const switchRes = await adminUc.startGoogleOAuthLogin(
+      'https://duongvedatphat.org/auth/callback',
+      { mode: 'select_account' }
+    );
+    expect(new URL(switchRes.authorizeUrl).searchParams.get('prompt')).toBe('select_account');
+
+    // Malformed URI cookie must not throw URIError
+    expect(extractCookieValue('dvdp_admin_session=%E0%A4%A', 'dvdp_admin_session')).toBe('%E0%A4%A');
+
+    // D1AdminRepository ensures admin_users / admin_otp_codes / audit_logs tables exist before querying
+    const executedSql: string[] = [];
+    const fakeDb = {
+      prepare(sql: string) {
+        executedSql.push(sql);
+        return {
+          bind() {
+            return this;
+          },
+          async run() {
+            return { success: true };
+          },
+          async first() {
+            return { total: 3 };
+          },
+          async all() {
+            return { results: [] };
+          },
+        };
+      },
+    } as unknown as D1Database;
+
+    const repo = new D1AdminRepository(fakeDb);
+    const count = await repo.countAdminUsers();
+    expect(count).toBe(3);
+    expect(executedSql.some((s) => s.includes('CREATE TABLE IF NOT EXISTS admin_users'))).toBe(true);
+    expect(executedSql.some((s) => s.includes('CREATE TABLE IF NOT EXISTS audit_logs'))).toBe(true);
   });
 });
 

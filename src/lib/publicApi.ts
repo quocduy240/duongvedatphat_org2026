@@ -45,6 +45,7 @@ export interface CreateBookingPayload {
   passport_status_note: string;
   special_note: string;
   turnstile_token: string;
+  'cf-turnstile-response'?: string;
   website?: string;
 }
 

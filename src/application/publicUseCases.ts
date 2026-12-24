@@ -169,7 +169,11 @@ export class PublicUseCases {
       );
     }
 
-    const turnstileOk = await this.turnstile.verifyToken(input.turnstile_token, remoteIp);
+    const turnstileOk = await this.turnstile.verifyToken(
+      input.turnstile_token,
+      remoteIp,
+      'booking_register'
+    );
     if (!turnstileOk) {
       throw new DomainError(
         'Xác thực chống spam (Turnstile) chưa hợp lệ. Vui lòng xác nhận lại và thử gửi.',

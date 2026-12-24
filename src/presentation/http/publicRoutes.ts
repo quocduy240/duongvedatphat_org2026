@@ -99,6 +99,7 @@ export function createPublicRoutes(
       passport_status_note?: string;
       special_note?: string;
       turnstile_token?: string;
+      'cf-turnstile-response'?: string;
       website?: string;
       pilgrims?: Array<{
         full_name: string;
@@ -118,7 +119,7 @@ export function createPublicRoutes(
         room_preference: body.room_preference,
         passport_status_note: body.passport_status_note,
         special_note: body.special_note,
-        turnstile_token: body.turnstile_token ?? '',
+        turnstile_token: body['cf-turnstile-response'] ?? body.turnstile_token ?? '',
         website: body.website ?? '',
         pilgrims: body.pilgrims,
       },

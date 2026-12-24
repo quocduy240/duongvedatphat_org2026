@@ -21,7 +21,10 @@ import {
 } from './infrastructure/cloudflare/d1Repositories';
 import { KvCacheAdapter } from './infrastructure/cloudflare/kvCache';
 import { R2StorageAdapter } from './infrastructure/cloudflare/r2Storage';
-import { CloudflareTurnstileAdapter } from './infrastructure/cloudflare/turnstile';
+import {
+  BOOKING_TURNSTILE_ACTION,
+  CloudflareTurnstileAdapter,
+} from './infrastructure/cloudflare/turnstile';
 import {
   buildAdminSessionCookie,
   extractCookieValue,
@@ -80,11 +83,28 @@ function buildGoogleOAuthService(env: WorkerBindings): WorkersGoogleOAuthAdapter
   });
 }
 
+function resolveTurnstileHostnames(env: WorkerBindings): string {
+  const explicit = (env.TURNSTILE_HOSTNAMES ?? '').trim();
+  if (explicit) return explicit;
+  const fallbackHosts: string[] = [];
+  if (env.PUBLIC_SITE_URL) {
+    try {
+      const host = new URL(env.PUBLIC_SITE_URL).hostname;
+      if (host) fallbackHosts.push(host);
+    } catch {
+      // Ignore malformed URL
+    }
+  }
+  return fallbackHosts.join(',');
+}
+
 function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
   const turnstileAdapter = new CloudflareTurnstileAdapter(
     env.TURNSTILE_SECRET_KEY,
     env.ALLOW_DEV_BYPASS_TURNSTILE === 'true',
-    env.TURNSTILE_SITE_KEY ?? ''
+    env.TURNSTILE_SITE_KEY ?? '',
+    resolveTurnstileHostnames(env),
+    BOOKING_TURNSTILE_ACTION
   );
   const effectiveTurnstileSiteKey = turnstileAdapter.isEnabled()
     ? (env.TURNSTILE_SITE_KEY ?? '').trim()

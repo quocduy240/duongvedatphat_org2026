@@ -14,6 +14,7 @@ export interface WorkerBindings {
   BOOKING_NOTIFY_EMAIL?: string;
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_HOSTNAMES?: string;
   PUBLIC_SITE_URL?: string;
   APP_URL?: string;
   GOOGLE_CLIENT_ID?: string;

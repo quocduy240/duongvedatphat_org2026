@@ -350,7 +350,11 @@ export interface StoragePort {
 }
 
 export interface TurnstilePort {
-  verifyToken(token: string, remoteIp: string | null): Promise<boolean>;
+  verifyToken(
+    token: string,
+    remoteIp: string | null,
+    expectedAction?: string
+  ): Promise<boolean>;
 }
 
 export interface GoogleVerifiedProfile {

@@ -33,6 +33,7 @@ declare global {
         container: HTMLElement,
         options: {
           sitekey: string;
+          action?: string;
           theme?: 'light' | 'dark' | 'auto';
           callback: (token: string) => void;
           'expired-callback'?: () => void;
@@ -119,6 +120,7 @@ export function RegistrationSection({
     if (!turnstileSiteKey || confirmedBooking) return;
 
     let cancelled = false;
+    let attachedScript: HTMLScriptElement | null = null;
 
     const mountWidget = () => {
       if (cancelled || !window.turnstile || !turnstileContainerRef.current) return;
@@ -131,6 +133,7 @@ export function RegistrationSection({
       }
       turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
         sitekey: turnstileSiteKey,
+        action: 'booking_register',
         theme: 'light',
         callback: (token) => setTurnstileToken(token),
         'expired-callback': () => setTurnstileToken(''),
@@ -149,15 +152,20 @@ export function RegistrationSection({
         script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
         script.async = true;
         script.defer = true;
-        script.onload = mountWidget;
+        script.addEventListener('load', mountWidget);
+        attachedScript = script;
         document.head.appendChild(script);
       } else {
         existing.addEventListener('load', mountWidget);
+        attachedScript = existing;
       }
     }
 
     return () => {
       cancelled = true;
+      if (attachedScript) {
+        attachedScript.removeEventListener('load', mountWidget);
+      }
       if (turnstileWidgetIdRef.current && window.turnstile) {
         try {
           window.turnstile.remove(turnstileWidgetIdRef.current);
@@ -214,9 +222,11 @@ export function RegistrationSection({
         passport_status_note: passportStatus,
         special_note: note.trim(),
         turnstile_token: turnstileToken,
+        'cf-turnstile-response': turnstileToken,
         website: honeypotWebsite,
       });
 
+      setTurnstileToken('');
       setConfirmedBooking(result);
       setUploadedDocs([]);
       setDocMessage('');
@@ -235,10 +245,10 @@ export function RegistrationSection({
           'Có lỗi kết nối khi gửi phiếu đăng ký. Vui lòng thử lại hoặc gọi trực tiếp Tịnh Thanh (0388 770 353).'
         );
       }
+      setTurnstileToken('');
       if (turnstileWidgetIdRef.current && window.turnstile) {
         try {
           window.turnstile.reset(turnstileWidgetIdRef.current);
-          setTurnstileToken('');
         } catch {
           // Ignore
         }

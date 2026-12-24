@@ -9,6 +9,7 @@ import {
   HandlePaymentWebhookUseCase,
 } from '../../application/paymentUseCases';
 import { DomainError } from '../../application/publicUseCases';
+import { SubscriberUseCases } from '../../application/subscriberUseCases';
 import { BuildVisaPackUseCase } from '../../application/visaPackUseCases';
 import {
   ADMIN_COOKIE_NAME,
@@ -44,6 +45,7 @@ export interface AdminRouteFactories {
   buildPaymentWebhookUseCase: (env: WorkerAppEnv['Bindings']) => HandlePaymentWebhookUseCase;
   buildVisaPackUseCase: (env: WorkerAppEnv['Bindings']) => BuildVisaPackUseCase;
   buildDepartureCrmUseCases: (env: WorkerAppEnv['Bindings']) => DepartureCrmUseCases;
+  buildSubscriberUseCases: (env: WorkerAppEnv['Bindings']) => SubscriberUseCases;
 }
 
 export function createAdminRoutes(factories: AdminRouteFactories) {
@@ -65,12 +67,14 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
   app.get('/auth/status', async (c) => {
     const uc = buildUseCases(c.env);
     const hasAdmin = await uc.hasAnyAdmin();
+    const baseUrl = resolveCanonicalAppBaseUrl(c.env);
     const cookieToken = extractCookieValue(c.req.header('Cookie'), ADMIN_COOKIE_NAME);
     const session =
       cookieToken && c.env.JWT_SECRET
         ? await verifyAdminJwt(cookieToken, c.env.JWT_SECRET)
         : null;
 
+    c.header('Cache-Control', 'no-store, max-age=0');
     return c.json({
       success: true,
       data: {
@@ -78,6 +82,7 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
         authenticated: Boolean(session),
         google_oauth_enabled: uc.isGoogleOAuthConfigured(),
         google_auth_url_endpoint: '/api/v1/admin/auth/google/url',
+        google_redirect_uri: `${baseUrl}/auth/callback`,
         admin: session
           ? { id: session.sub, email: session.email, full_name: session.name, role: session.role }
           : null,
@@ -91,6 +96,7 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
     const redirectUri = `${baseUrl}/auth/callback`;
     const { authorizeUrl, nonce } = await uc.startGoogleOAuthLogin(redirectUri);
 
+    c.header('Cache-Control', 'no-store, max-age=0');
     c.header('Set-Cookie', buildOAuthStateCookie(nonce, isHttpsRequest(c.req.raw)));
     return c.json({
       success: true,
@@ -439,6 +445,84 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
     const onlyReturning = c.req.query('returning') === '1' || c.req.query('returning') === 'true';
     const data = await depUc.listCrmContacts({ query: q, onlyReturning });
     return c.json({ success: true, data });
+  });
+
+  // Schedule Email Subscribers management & broadcast
+  app.get('/subscribers', async (c) => {
+    const subUc = factories.buildSubscriberUseCases(c.env);
+    const status = c.req.query('status') || undefined;
+    const q = c.req.query('q') || undefined;
+    const data = await subUc.listAdminSubscribers({ status, query: q });
+    return c.json({ success: true, data });
+  });
+
+  app.get('/subscribers/export.csv', async (c) => {
+    const subUc = factories.buildSubscriberUseCases(c.env);
+    const onlyActive = c.req.query('active') === '1' || c.req.query('active') === 'true';
+    const csv = await subUc.exportAdminSubscribersCsv(
+      c.get('adminSession'),
+      getClientIp(c.req.raw),
+      onlyActive
+    );
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    return new Response(csv, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="email-nhan-lich-trinh-${dateStamp}.csv"`,
+        'Cache-Control': 'no-store, private',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  });
+
+  app.post('/subscribers/broadcast', async (c) => {
+    const subUc = factories.buildSubscriberUseCases(c.env);
+    const body = (await c.req.json()) as {
+      subject?: string;
+      headline?: string;
+      message_body?: string;
+      highlight_dates?: string;
+      cta_label?: string;
+      cta_url?: string;
+      test_only?: boolean;
+    };
+    const result = await subUc.broadcastItineraryUpdate(
+      c.get('adminSession'),
+      {
+        subject: body.subject ?? '',
+        headline: body.headline ?? '',
+        message_body: body.message_body ?? '',
+        highlight_dates: body.highlight_dates,
+        cta_label: body.cta_label,
+        cta_url: body.cta_url,
+        test_only: Boolean(body.test_only),
+      },
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data: result });
+  });
+
+  app.patch('/subscribers/:id', async (c) => {
+    const subUc = factories.buildSubscriberUseCases(c.env);
+    const body = (await c.req.json()) as { status?: string };
+    await subUc.updateAdminSubscriberStatus(
+      c.get('adminSession'),
+      c.req.param('id'),
+      body.status ?? '',
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true });
+  });
+
+  app.delete('/subscribers/:id', async (c) => {
+    const subUc = factories.buildSubscriberUseCases(c.env);
+    await subUc.deleteAdminSubscriber(
+      c.get('adminSession'),
+      c.req.param('id'),
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true });
   });
 
   // CMS Content routes

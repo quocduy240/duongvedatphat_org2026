@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, FileText, PlayCircle } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, FileText, Mail, PlayCircle } from 'lucide-react';
 import type { ItineraryDayEntity } from '../domain/entities';
 import { SITE_INFO, type ItineraryRegion } from '../data/pilgrimageData';
 import { FALLBACK_PUBLIC_BUNDLE } from '../data/publicContentFallback';
@@ -134,6 +134,14 @@ export function ItinerarySection({
             >
               <FileText className="w-4 h-4 shrink-0" />
               <span>Tải lịch trình (PDF)</span>
+            </a>
+
+            <a
+              href="#nhan-lich-trinh"
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md border border-[#C9963B]/60 bg-[#F2EBE0]/70 text-sm font-medium text-[#2A1E17] hover:bg-[#F2EBE0] transition-colors whitespace-nowrap"
+            >
+              <Mail className="w-4 h-4 text-[#965310] shrink-0" />
+              <span>Nhận lịch mới qua email</span>
             </a>
           </div>
         </div>

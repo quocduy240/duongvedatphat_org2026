@@ -9,6 +9,7 @@ import {
 } from './application/paymentUseCases';
 import { DomainError, PublicUseCases } from './application/publicUseCases';
 import { SeoUseCases } from './application/seoUseCases';
+import { SubscriberUseCases } from './application/subscriberUseCases';
 import { BuildVisaPackUseCase } from './application/visaPackUseCases';
 import { injectSeoIntoHtml } from './domain/seo';
 import {
@@ -17,6 +18,7 @@ import {
   D1ContentRepository,
   D1DepartureRepository,
   D1PaymentWebhookRepository,
+  D1SubscriberRepository,
   D1TourRepository,
 } from './infrastructure/cloudflare/d1Repositories';
 import { KvCacheAdapter } from './infrastructure/cloudflare/kvCache';
@@ -106,17 +108,28 @@ function resolveTurnstileHostnames(env: WorkerBindings): string {
   return Array.from(fallbackHosts).join(',');
 }
 
-function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
-  const turnstileAdapter = new CloudflareTurnstileAdapter(
+function buildTurnstileAdapter(env: WorkerBindings): CloudflareTurnstileAdapter {
+  return new CloudflareTurnstileAdapter(
     env.TURNSTILE_SECRET_KEY,
     env.ALLOW_DEV_BYPASS_TURNSTILE === 'true',
     env.TURNSTILE_SITE_KEY ?? '',
     resolveTurnstileHostnames(env),
     BOOKING_TURNSTILE_ACTION
   );
-  const effectiveTurnstileSiteKey = turnstileAdapter.isEnabled()
-    ? (env.TURNSTILE_SITE_KEY ?? '').trim()
-    : '';
+}
+
+function buildTurnstilePublicConfig(env: WorkerBindings): { enabled: boolean; site_key: string } {
+  const adapter = buildTurnstileAdapter(env);
+  const enabled = adapter.isEnabled() && env.ALLOW_DEV_BYPASS_TURNSTILE !== 'true';
+  return {
+    enabled,
+    site_key: enabled ? (env.TURNSTILE_SITE_KEY ?? '').trim() : '',
+  };
+}
+
+function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
+  const turnstileAdapter = buildTurnstileAdapter(env);
+  const turnstileConfig = buildTurnstilePublicConfig(env);
 
   return new PublicUseCases(
     new D1TourRepository(env.DB),
@@ -125,10 +138,22 @@ function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
     new KvCacheAdapter(env.KV),
     new R2StorageAdapter(env.R2),
     turnstileAdapter,
-    effectiveTurnstileSiteKey,
+    turnstileConfig.site_key,
     buildEmailService(env),
     env.BOOKING_NOTIFY_EMAIL ?? DEFAULT_BOOKING_NOTIFY_EMAILS,
     new D1DepartureRepository(env.DB)
+  );
+}
+
+function buildSubscriberUseCases(env: WorkerBindings): SubscriberUseCases {
+  return new SubscriberUseCases(
+    new D1SubscriberRepository(env.DB),
+    new D1TourRepository(env.DB),
+    new D1BookingRepository(env.DB),
+    new D1AdminRepository(env.DB),
+    new KvCacheAdapter(env.KV),
+    buildEmailService(env),
+    env.PUBLIC_SITE_URL ?? env.APP_URL
   );
 }
 
@@ -303,7 +328,9 @@ app.route(
     buildVietQrUseCase,
     (env) => new KvCacheAdapter(env.KV),
     (env) => new R2StorageAdapter(env.R2),
-    buildDepartureCrmUseCases
+    buildDepartureCrmUseCases,
+    buildTurnstilePublicConfig,
+    buildSubscriberUseCases
   )
 );
 app.route('/api/v1/webhooks', createWebhookRoutes(buildPaymentWebhookUseCase));
@@ -315,6 +342,7 @@ app.route(
     buildPaymentWebhookUseCase,
     buildVisaPackUseCase,
     buildDepartureCrmUseCases,
+    buildSubscriberUseCases,
   })
 );
 
@@ -351,22 +379,33 @@ app.get('/robots.txt', (c) => {
 
 // Serve SPA static assets, inject dynamic SEO/OG/JSON-LD on public HTML pages & attach CSP headers
 app.all('*', async (c) => {
-  const pathname = new URL(c.req.url).pathname;
+  const reqUrl = new URL(c.req.url);
+  const pathname = reqUrl.pathname;
   if (/^\/assets\/aistudio\/.+\.(md|json)$/i.test(pathname)) {
     return c.text('Not Found', 404);
+  }
+
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
+  if (isAdminRoute && reqUrl.hostname.toLowerCase() === 'www.duongvedatphat.org') {
+    const canonicalTarget = new URL(reqUrl.toString());
+    canonicalTarget.hostname = 'duongvedatphat.org';
+    canonicalTarget.protocol = 'https:';
+    return c.redirect(canonicalTarget.toString(), 302);
   }
 
   const assetResponse = await c.env.ASSETS.fetch(c.req.raw);
   const headers = new Headers(assetResponse.headers);
   applySecurityHeaders(headers);
+  if (isAdminRoute) {
+    headers.set('Cache-Control', 'no-store, max-age=0');
+  }
 
   const contentType = headers.get('Content-Type') ?? '';
   const isPublicHtmlRoute =
     c.req.method === 'GET' &&
     assetResponse.ok &&
     contentType.includes('text/html') &&
-    pathname !== '/admin' &&
-    !pathname.startsWith('/admin/');
+    !isAdminRoute;
 
   if (isPublicHtmlRoute) {
     const rawHtml = await assetResponse.text();

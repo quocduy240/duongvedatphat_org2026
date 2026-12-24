@@ -20,8 +20,12 @@ import type {
   TurnstilePort,
 } from '../domain/repositories';
 import { CloudflareTurnstileAdapter } from '../infrastructure/cloudflare/turnstile';
-import { verifyAdminJwt } from '../infrastructure/crypto/jwt';
+import { buildAdminSessionCookie, verifyAdminJwt } from '../infrastructure/crypto/jwt';
 import { parseEmailRecipients } from '../infrastructure/email/emailService';
+import {
+  buildOAuthStateCookie,
+  renderOAuthCallbackHtml,
+} from '../infrastructure/oauth/googleOAuth';
 
 const TEST_JWT_SECRET = 'test-jwt-secret-key-at-least-32-chars-long';
 
@@ -327,6 +331,152 @@ describe('Google OAuth 2.0 Admin Sign-In (PKCE, Browser-Bound CSRF State & 3-Gma
       remoteIp: '127.0.0.1',
     });
     expect(thanhLogin.admin.role).toBe('admin');
+  });
+
+  it('auto-provisions pre-approved Ban To Chuc Gmails on an empty D1 table and still blocks deactivated or unknown Gmails', async () => {
+    const admins: AdminUserEntity[] = [];
+    const kvStore = new Map<string, unknown>();
+    const auditLogs: Array<Omit<AuditLogEntity, 'id' | 'created_at'>> = [];
+
+    let mockGoogleProfile = {
+      sub: 'google-sub-duy',
+      email: 'quocduy240@gmail.com',
+      emailVerified: true,
+      fullName: 'Quốc Duy',
+    };
+
+    const fakeAdminRepo = {
+      findAdminByEmail: async (email: string) =>
+        admins.find((a) => a.email === email.toLowerCase()) ?? null,
+      createAdminUser: async (input: {
+        email: string;
+        full_name: string;
+        password_hash: string;
+        role: 'super_admin' | 'admin';
+        must_change_password?: boolean;
+        email_verified?: boolean;
+      }): Promise<AdminUserEntity> => {
+        const now = new Date().toISOString();
+        const created: AdminUserEntity = {
+          id: `adm_${admins.length + 1}`,
+          email: input.email.toLowerCase(),
+          full_name: input.full_name,
+          password_hash: input.password_hash,
+          role: input.role,
+          must_change_password: input.must_change_password !== false,
+          email_verified: Boolean(input.email_verified),
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        };
+        admins.push(created);
+        return created;
+      },
+      markEmailVerified: async () => {},
+      appendAuditLog: async (entry: Omit<AuditLogEntity, 'id' | 'created_at'>) => {
+        auditLogs.push(entry);
+      },
+    } as unknown as AdminRepository;
+
+    const fakeCache: CachePort = {
+      async getJson<T>(key: string) {
+        return (kvStore.get(key) as T) ?? null;
+      },
+      async putJson(key: string, value: unknown) {
+        kvStore.set(key, value);
+      },
+      async delete(key: string) {
+        kvStore.delete(key);
+      },
+      async checkRateLimit() {
+        return { allowed: true, remaining: 9 };
+      },
+    };
+
+    const fakeGoogleOAuth: GoogleOAuthPort = {
+      isConfigured: () => true,
+      buildAuthorizeUrl: ({ redirectUri, state, codeChallenge }) =>
+        `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(
+          redirectUri
+        )}&state=${state}&code_challenge=${codeChallenge}`,
+      exchangeCodeForProfile: async () => mockGoogleProfile,
+    };
+
+    const adminUc = new AdminUseCases(
+      fakeAdminRepo,
+      {} as TourRepository,
+      {} as BookingRepository,
+      {} as ContentRepository,
+      fakeCache,
+      {} as StoragePort,
+      TEST_JWT_SECRET,
+      {} as EmailPort,
+      undefined,
+      fakeGoogleOAuth
+    );
+
+    const start1 = await adminUc.startGoogleOAuthLogin('https://duongvedatphat.org/auth/callback');
+    const state1 = new URL(start1.authorizeUrl).searchParams.get('state')!;
+    const res1 = await adminUc.completeGoogleOAuthCallback({
+      code: 'code-duy',
+      state: state1,
+      cookieNonce: start1.nonce,
+      remoteIp: '127.0.0.1',
+    });
+    expect(res1.admin.email).toBe('quocduy240@gmail.com');
+    expect(res1.admin.role).toBe('super_admin');
+    expect(auditLogs.some((l) => l.action === 'ADMIN_GOOGLE_AUTO_PROVISION')).toBe(true);
+
+    // If explicitly deactivated later, login must be denied
+    admins[0].is_active = false;
+    const start2 = await adminUc.startGoogleOAuthLogin('https://duongvedatphat.org/auth/callback');
+    const state2 = new URL(start2.authorizeUrl).searchParams.get('state')!;
+    await expect(
+      adminUc.completeGoogleOAuthCallback({
+        code: 'code-duy-2',
+        state: state2,
+        cookieNonce: start2.nonce,
+        remoteIp: '127.0.0.1',
+      })
+    ).rejects.toThrow(/chưa được cấp quyền/);
+
+    // Non-preapproved Gmail on empty/partial DB is still rejected
+    mockGoogleProfile = {
+      sub: 'google-sub-unknown',
+      email: 'random@gmail.com',
+      emailVerified: true,
+      fullName: 'Unknown',
+    };
+    const start3 = await adminUc.startGoogleOAuthLogin('https://duongvedatphat.org/auth/callback');
+    const state3 = new URL(start3.authorizeUrl).searchParams.get('state')!;
+    await expect(
+      adminUc.completeGoogleOAuthCallback({
+        code: 'code-unknown',
+        state: state3,
+        cookieNonce: start3.nonce,
+        remoteIp: '127.0.0.1',
+      })
+    ).rejects.toThrow(/chưa được cấp quyền/);
+  });
+
+  it('uses SameSite=Lax cookies on HTTPS and preserves OAuth errors in /admin redirect safely', () => {
+    const stateCookie = buildOAuthStateCookie('nonce-123', true);
+    expect(stateCookie).toContain('SameSite=Lax');
+    expect(stateCookie).toContain('Secure');
+    expect(stateCookie).toContain('HttpOnly');
+
+    const sessionCookie = buildAdminSessionCookie('jwt-token', true);
+    expect(sessionCookie).toContain('SameSite=Lax');
+    expect(sessionCookie).toContain('Secure');
+    expect(sessionCookie).toContain('HttpOnly');
+
+    const html = renderOAuthCallbackHtml({
+      success: false,
+      scriptNonce: 'abc123',
+      errorMessage: 'Tài khoản <script>alert(1)</script> chưa được cấp quyền.',
+    });
+    expect(html).toContain('/admin?oauth_error=');
+    expect(html).not.toContain('<script>alert(1)</script>');
   });
 });
 

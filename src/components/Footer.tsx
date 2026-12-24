@@ -97,6 +97,15 @@ export function Footer({ pdfUrl, onNavigate }: FooterProps) {
               </li>
               <li>
                 <a
+                  href="/#nhan-lich-trinh"
+                  onClick={(e) => handleLink(e, '/', '#nhan-lich-trinh')}
+                  className="hover:text-white transition-colors"
+                >
+                  Nhận lịch trình qua email
+                </a>
+              </li>
+              <li>
+                <a
                   href={pdfUrl || SITE_INFO.pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"

@@ -22,6 +22,8 @@ import type {
   PilgrimDocumentEntity,
   PilgrimEntity,
   RoomPreference,
+  ScheduleSubscriberEntity,
+  SubscriberStatus,
   TourEntity,
   TourTemplateEntity,
   VisaPackPilgrimRecord,
@@ -35,6 +37,7 @@ import type {
   CreateBookingInput,
   DepartureRepository,
   PaymentWebhookRepository,
+  SubscriberRepository,
   TourRepository,
 } from '../../domain/repositories';
 
@@ -1615,6 +1618,216 @@ export class D1DepartureRepository implements DepartureRepository {
         id
       )
       .run();
+  }
+}
+
+function mapSubscriberRow(row: Record<string, unknown>): ScheduleSubscriberEntity {
+  const rawStatus = String(row.status ?? 'active');
+  const status: SubscriberStatus = rawStatus === 'unsubscribed' ? 'unsubscribed' : 'active';
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    full_name: row.full_name ? String(row.full_name) : null,
+    source: String(row.source ?? 'homepage'),
+    status,
+    unsubscribe_token: String(row.unsubscribe_token),
+    subscribed_at: String(row.subscribed_at),
+    unsubscribed_at: row.unsubscribed_at ? String(row.unsubscribed_at) : null,
+    last_notified_at: row.last_notified_at ? String(row.last_notified_at) : null,
+    updated_at: String(row.updated_at),
+  };
+}
+
+let subscriberTableEnsured = false;
+
+export class D1SubscriberRepository implements SubscriberRepository {
+  constructor(private readonly db: D1Database) {}
+
+  private async ensureTable(): Promise<void> {
+    if (subscriberTableEnsured) return;
+    await this.db
+      .prepare(
+        'CREATE TABLE IF NOT EXISTS schedule_subscribers (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, full_name TEXT, source TEXT NOT NULL DEFAULT \'homepage\', status TEXT NOT NULL DEFAULT \'active\', unsubscribe_token TEXT UNIQUE NOT NULL, subscribed_at TEXT NOT NULL, unsubscribed_at TEXT, last_notified_at TEXT, updated_at TEXT NOT NULL)'
+      )
+      .run();
+    await this.db
+      .prepare(
+        'CREATE INDEX IF NOT EXISTS idx_subscribers_status ON schedule_subscribers(status, subscribed_at)'
+      )
+      .run();
+    subscriberTableEnsured = true;
+  }
+
+  async findByEmail(email: string): Promise<ScheduleSubscriberEntity | null> {
+    await this.ensureTable();
+    const row = await this.db
+      .prepare('SELECT * FROM schedule_subscribers WHERE lower(email) = lower(?) LIMIT 1')
+      .bind(email.trim())
+      .first<Record<string, unknown>>();
+    return row ? mapSubscriberRow(row) : null;
+  }
+
+  async findById(id: string): Promise<ScheduleSubscriberEntity | null> {
+    await this.ensureTable();
+    const row = await this.db
+      .prepare('SELECT * FROM schedule_subscribers WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<Record<string, unknown>>();
+    return row ? mapSubscriberRow(row) : null;
+  }
+
+  async findByUnsubscribeToken(token: string): Promise<ScheduleSubscriberEntity | null> {
+    await this.ensureTable();
+    const row = await this.db
+      .prepare('SELECT * FROM schedule_subscribers WHERE unsubscribe_token = ? LIMIT 1')
+      .bind(token)
+      .first<Record<string, unknown>>();
+    return row ? mapSubscriberRow(row) : null;
+  }
+
+  async upsertActiveSubscriber(input: {
+    email: string;
+    full_name: string | null;
+    source: string;
+    unsubscribe_token: string;
+  }): Promise<{ subscriber: ScheduleSubscriberEntity; isNew: boolean; reactivated: boolean }> {
+    await this.ensureTable();
+    const existing = await this.findByEmail(input.email);
+    const now = new Date().toISOString();
+
+    if (existing) {
+      const nextName = input.full_name ?? existing.full_name;
+      if (existing.status === 'active') {
+        if (input.full_name && input.full_name !== existing.full_name) {
+          await this.db
+            .prepare('UPDATE schedule_subscribers SET full_name = ?, updated_at = ? WHERE id = ?')
+            .bind(nextName, now, existing.id)
+            .run();
+          return {
+            subscriber: { ...existing, full_name: nextName, updated_at: now },
+            isNew: false,
+            reactivated: false,
+          };
+        }
+        return { subscriber: existing, isNew: false, reactivated: false };
+      }
+
+      await this.db
+        .prepare(
+          'UPDATE schedule_subscribers SET full_name = ?, source = ?, status = ?, unsubscribe_token = ?, subscribed_at = ?, unsubscribed_at = NULL, updated_at = ? WHERE id = ?'
+        )
+        .bind(nextName, input.source, 'active', input.unsubscribe_token, now, now, existing.id)
+        .run();
+
+      return {
+        subscriber: {
+          ...existing,
+          full_name: nextName,
+          source: input.source,
+          status: 'active',
+          unsubscribe_token: input.unsubscribe_token,
+          subscribed_at: now,
+          unsubscribed_at: null,
+          updated_at: now,
+        },
+        isNew: false,
+        reactivated: true,
+      };
+    }
+
+    const id = `sub_${crypto.randomUUID()}`;
+    await this.db
+      .prepare(
+        'INSERT INTO schedule_subscribers (id, email, full_name, source, status, unsubscribe_token, subscribed_at, unsubscribed_at, last_notified_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)'
+      )
+      .bind(
+        id,
+        input.email,
+        input.full_name,
+        input.source,
+        'active',
+        input.unsubscribe_token,
+        now,
+        now
+      )
+      .run();
+
+    return {
+      subscriber: {
+        id,
+        email: input.email,
+        full_name: input.full_name,
+        source: input.source,
+        status: 'active',
+        unsubscribe_token: input.unsubscribe_token,
+        subscribed_at: now,
+        unsubscribed_at: null,
+        last_notified_at: null,
+        updated_at: now,
+      },
+      isNew: true,
+      reactivated: false,
+    };
+  }
+
+  async updateStatus(id: string, status: SubscriberStatus): Promise<void> {
+    await this.ensureTable();
+    const now = new Date().toISOString();
+    const unsubscribedAt = status === 'unsubscribed' ? now : null;
+    await this.db
+      .prepare(
+        'UPDATE schedule_subscribers SET status = ?, unsubscribed_at = ?, updated_at = ? WHERE id = ?'
+      )
+      .bind(status, unsubscribedAt, now, id)
+      .run();
+  }
+
+  async markNotified(ids: string[], notifiedAtIso: string): Promise<void> {
+    await this.ensureTable();
+    if (ids.length === 0) return;
+    const chunkSize = 40;
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const chunk = ids.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      await this.db
+        .prepare(
+          `UPDATE schedule_subscribers SET last_notified_at = ?, updated_at = ? WHERE id IN (${placeholders})`
+        )
+        .bind(notifiedAtIso, notifiedAtIso, ...chunk)
+        .run();
+    }
+  }
+
+  async listSubscribers(filters?: {
+    status?: SubscriberStatus;
+    query?: string;
+  }): Promise<ScheduleSubscriberEntity[]> {
+    await this.ensureTable();
+    const clauses: string[] = [];
+    const bindings: unknown[] = [];
+    if (filters?.status) {
+      clauses.push('status = ?');
+      bindings.push(filters.status);
+    }
+    if (filters?.query?.trim()) {
+      const pattern = `%${filters.query.trim().toLowerCase()}%`;
+      clauses.push('(lower(email) LIKE ? OR lower(coalesce(full_name, \'\')) LIKE ?)');
+      bindings.push(pattern, pattern);
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const stmt = this.db.prepare(
+      `SELECT * FROM schedule_subscribers ${whereSql} ORDER BY subscribed_at DESC`
+    );
+    const { results } =
+      bindings.length > 0
+        ? await stmt.bind(...bindings).all<Record<string, unknown>>()
+        : await stmt.all<Record<string, unknown>>();
+    return results.map(mapSubscriberRow);
+  }
+
+  async deleteSubscriber(id: string): Promise<void> {
+    await this.ensureTable();
+    await this.db.prepare('DELETE FROM schedule_subscribers WHERE id = ?').bind(id).run();
   }
 }
 

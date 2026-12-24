@@ -2,6 +2,8 @@ import type {
   BookingNotificationEmailPayload,
   EmailPort,
   EmailSendResult,
+  ItineraryBroadcastEmailPayload,
+  ScheduleWelcomeEmailPayload,
 } from '../../domain/repositories';
 
 export function escapeHtml(input: string | null | undefined): string {
@@ -132,6 +134,129 @@ export function renderAdminOtpEmail(params: {
   return { subject, html, text };
 }
 
+function formatParagraphsHtml(rawText: string): string {
+  return rawText
+    .split(/\n{2,}/)
+    .map((para) => para.trim())
+    .filter(Boolean)
+    .map(
+      (para) =>
+        `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#2A1E17;">${escapeHtml(para).replace(/\n/g, '<br/>')}</p>`
+    )
+    .join('');
+}
+
+export function renderScheduleWelcomeEmail(payload: ScheduleWelcomeEmailPayload): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const greetingName = payload.fullName ? payload.fullName : 'Quý đồng đạo';
+  const subject = `[Đường Về Đất Phật] Xác nhận nhận lịch trình mới nhất · ${payload.solarDatesLabel}`;
+
+  const text = [
+    `Kính chào ${greetingName},`,
+    '',
+    'Cảm ơn quý đồng đạo đã đăng ký nhận thông tin lịch trình hành hương mới nhất từ Đường Về Đất Phật (duongvedatphat.org).',
+    '',
+    'Đợt hành hương hiện đang mở ghi danh:',
+    `- Chương trình: ${payload.tourTitle}`,
+    `- Thời gian: ${payload.solarDatesLabel} (${payload.lunarDatesLabel})`,
+    `- Chi phí trọn gói: ${formatVnd(payload.priceVnd)}`,
+    `- Tình trạng chỗ: Còn ${payload.remainingSeats} / ${payload.maxSeats} chỗ`,
+    '',
+    `Xem lịch trình chi tiết 12 ngày: ${payload.itineraryUrl}`,
+    `Tải lịch trình bản PDF: ${payload.pdfUrl}`,
+    '',
+    'Khi đoàn mở đợt khởi hành mới hoặc có cập nhật quan trọng về lịch bay, visa và lễ cầu an, chúng tôi sẽ gửi thông báo trực tiếp tới email này.',
+    '',
+    `Nếu không còn nhu cầu nhận email, quý đồng đạo có thể hủy đăng ký tại: ${payload.unsubscribeUrl}`,
+  ].join('\n');
+
+  const html = `<!doctype html>
+<html lang="vi">
+<body style="margin:0;padding:24px;background:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#2A1E17;">
+  <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4D9C8;border-radius:10px;overflow:hidden;">
+    <div style="background:#6E2220;color:#FAF7F2;padding:22px 24px;">
+      <p style="margin:0;font-size:12px;letter-spacing:0.06em;color:#DFB262;">DUONGVEDATPHAT.ORG · LỊCH TRÌNH HÀNH HƯƠNG MỚI NHẤT</p>
+      <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;">Hoan hỷ kết duyên nhận lịch trình Đất Phật</h1>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 14px;font-size:15px;line-height:1.65;">Kính chào <strong>${escapeHtml(greetingName)}</strong>,</p>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#57473D;">Hệ thống đã ghi nhận địa chỉ email của quý đồng đạo. Dưới đây là thông tin đợt hành hương chiêm bái Tứ Động Tâm Ấn Độ – Nepal mới nhất hiện đang mở ghi danh:</p>
+      <div style="background:#FAF7F2;border:1px solid #E4D9C8;border-radius:8px;padding:16px 18px;margin-bottom:20px;">
+        <p style="margin:0 0 8px;font-size:16px;font-weight:700;color:#6E2220;">${escapeHtml(payload.tourTitle)}</p>
+        <p style="margin:0 0 6px;font-size:14px;color:#2A1E17;"><strong>Thời gian:</strong> ${escapeHtml(payload.solarDatesLabel)} · ${escapeHtml(payload.lunarDatesLabel)}</p>
+        <p style="margin:0 0 6px;font-size:14px;color:#2A1E17;"><strong>Trọn gói:</strong> ${escapeHtml(formatVnd(payload.priceVnd))}</p>
+        <p style="margin:0;font-size:14px;color:#2A1E17;"><strong>Chỗ trống hiện tại:</strong> ${payload.remainingSeats} / ${payload.maxSeats} chỗ</p>
+      </div>
+      <div style="margin:0 0 22px;">
+        <a href="${escapeHtml(payload.itineraryUrl)}" style="display:inline-block;padding:11px 20px;background:#6E2220;color:#FAF7F2;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;margin-right:10px;">Xem lịch trình 12 ngày</a>
+        <a href="${escapeHtml(payload.pdfUrl)}" style="display:inline-block;padding:11px 18px;border:1px solid #6E2220;color:#6E2220;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Tải bản PDF</a>
+      </div>
+      <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#57473D;">Mọi thắc mắc về hộ chiếu, e-Visa hoặc đăng ký theo nhóm gia đình, quý đồng đạo vui lòng gọi hoặc nhắn Zalo trực tiếp cho <strong>Tịnh Thanh (0388 770 353)</strong>.</p>
+      <hr style="border:none;border-top:1px solid #E4D9C8;margin:18px 0;" />
+      <p style="margin:0;font-size:12px;color:#7A6A5F;line-height:1.5;">Quý đồng đạo nhận được email này vì đã đăng ký tại duongvedatphat.org. <a href="${escapeHtml(payload.unsubscribeUrl)}" style="color:#6E2220;">Hủy nhận email bất cứ lúc nào</a>.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+export function renderItineraryBroadcastEmail(payload: ItineraryBroadcastEmailPayload): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const greetingName = payload.fullName ? payload.fullName : 'Quý đồng đạo';
+  const subject = payload.subject;
+
+  const text = [
+    `Kính chào ${greetingName},`,
+    '',
+    payload.headline,
+    payload.highlightDates ? `Thời gian dự kiến: ${payload.highlightDates}` : null,
+    '',
+    payload.messageBody,
+    '',
+    `${payload.ctaLabel}: ${payload.ctaUrl}`,
+    '',
+    `Hủy nhận email thông báo lịch trình: ${payload.unsubscribeUrl}`,
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
+
+  const html = `<!doctype html>
+<html lang="vi">
+<body style="margin:0;padding:24px;background:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#2A1E17;">
+  <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4D9C8;border-radius:10px;overflow:hidden;">
+    <div style="background:#6E2220;color:#FAF7F2;padding:22px 24px;">
+      <p style="margin:0;font-size:12px;letter-spacing:0.06em;color:#DFB262;">DUONGVEDATPHAT.ORG · CẬP NHẬT LỊCH TRÌNH HÀNH HƯƠNG</p>
+      <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;">${escapeHtml(payload.headline)}</h1>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Kính chào <strong>${escapeHtml(greetingName)}</strong>,</p>
+      ${
+        payload.highlightDates
+          ? `<div style="background:#F2EBE0;border:1px solid #E4D9C8;border-radius:6px;padding:12px 16px;margin-bottom:18px;font-size:14px;color:#6E2220;font-weight:600;">Lịch khởi hành: ${escapeHtml(payload.highlightDates)}</div>`
+          : ''
+      }
+      ${formatParagraphsHtml(payload.messageBody)}
+      <div style="margin:22px 0;">
+        <a href="${escapeHtml(payload.ctaUrl)}" style="display:inline-block;padding:12px 22px;background:#6E2220;color:#FAF7F2;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">${escapeHtml(payload.ctaLabel)}</a>
+      </div>
+      <hr style="border:none;border-top:1px solid #E4D9C8;margin:18px 0;" />
+      <p style="margin:0;font-size:12px;color:#7A6A5F;line-height:1.5;">Cổng thông tin hành hương Đường Về Đất Phật (duongvedatphat.org) · Hỗ trợ: Tịnh Thanh (0388 770 353). <a href="${escapeHtml(payload.unsubscribeUrl)}" style="color:#6E2220;">Hủy nhận email</a>.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  return { subject, html, text };
+}
+
 export class WorkersEmailAdapter implements EmailPort {
   constructor(
     private readonly config: {
@@ -240,6 +365,28 @@ export class WorkersEmailAdapter implements EmailPort {
     });
     return this.sendRawEmail({
       to: params.toEmail,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+    });
+  }
+
+  async sendScheduleWelcomeEmail(payload: ScheduleWelcomeEmailPayload): Promise<EmailSendResult> {
+    const rendered = renderScheduleWelcomeEmail(payload);
+    return this.sendRawEmail({
+      to: payload.toEmail,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+    });
+  }
+
+  async sendItineraryBroadcastEmail(
+    payload: ItineraryBroadcastEmailPayload
+  ): Promise<EmailSendResult> {
+    const rendered = renderItineraryBroadcastEmail(payload);
+    return this.sendRawEmail({
+      to: payload.toEmail,
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,

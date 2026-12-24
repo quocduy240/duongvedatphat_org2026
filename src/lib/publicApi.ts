@@ -128,6 +128,28 @@ export interface UploadedDocumentResponse {
   uploaded_at: string;
 }
 
+export interface PublicTurnstileConfig {
+  enabled: boolean;
+  site_key: string;
+}
+
+export interface SubscribeSchedulePayload {
+  email: string;
+  full_name?: string;
+  source?: 'homepage' | 'itinerary_section' | 'footer';
+  website?: string;
+}
+
+export interface SubscribeScheduleResponse {
+  email: string;
+  full_name: string | null;
+  status: 'active' | 'unsubscribed';
+  already_subscribed: boolean;
+  reactivated: boolean;
+  welcome_email_sent: boolean;
+  message: string;
+}
+
 export class ApiClientError extends Error {
   constructor(
     message: string,
@@ -163,12 +185,44 @@ async function parseJsonEnvelope<T>(response: Response): Promise<T> {
   return payload.data;
 }
 
+const KNOWN_PRODUCTION_TURNSTILE_HOSTS = new Set([
+  'duongvedatphat.org',
+  'www.duongvedatphat.org',
+  'duongvedatphatorg2026.quocduy240.workers.dev',
+]);
+const PUBLIC_PRODUCTION_TURNSTILE_SITE_KEY = '0x4AAAAAAG98wA5yZs3zhDda';
+
+export async function fetchPublicTurnstileConfig(): Promise<PublicTurnstileConfig> {
+  try {
+    const res = await fetch('/api/v1/public/turnstile-config', {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    const data = await parseJsonEnvelope<PublicTurnstileConfig>(res);
+    return {
+      enabled: Boolean(data.enabled && data.site_key),
+      site_key: data.enabled ? String(data.site_key || '').trim() : '',
+    };
+  } catch {
+    const currentHost =
+      typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+    if (KNOWN_PRODUCTION_TURNSTILE_HOSTS.has(currentHost)) {
+      return {
+        enabled: true,
+        site_key: PUBLIC_PRODUCTION_TURNSTILE_SITE_KEY,
+      };
+    }
+    return { enabled: false, site_key: '' };
+  }
+}
+
 export async function fetchPublicTourBundle(): Promise<{
   bundle: PublicTourBundleResponse;
   isLiveApi: boolean;
 }> {
   try {
     const res = await fetch('/api/v1/public/tour', {
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
     const data = await parseJsonEnvelope<PublicTourBundleResponse>(res);
@@ -179,6 +233,29 @@ export async function fetchPublicTourBundle(): Promise<{
       isLiveApi: false,
     };
   }
+}
+
+export async function subscribeScheduleEmail(
+  payload: SubscribeSchedulePayload
+): Promise<SubscribeScheduleResponse> {
+  let res: Response;
+  try {
+    res = await fetch('/api/v1/public/subscribers', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new ApiClientError(
+      'Không thể kết nối máy chủ lúc này. Quý đồng đạo vui lòng thử lại sau ít phút.',
+      0,
+      true
+    );
+  }
+  return parseJsonEnvelope<SubscribeScheduleResponse>(res);
 }
 
 export async function fetchPublicDepartures(): Promise<DeparturePublicSummary[]> {

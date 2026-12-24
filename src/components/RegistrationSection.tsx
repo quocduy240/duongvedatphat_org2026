@@ -56,6 +56,8 @@ interface RegistrationSectionProps {
   remainingSeats: number;
   phase2DeadlineDate: string;
   turnstileSiteKey: string;
+  turnstileConfigLoaded?: boolean;
+  onRefreshTurnstileConfig?: () => void;
   onBookingCreated: () => void;
   onNavigateLookup: (code?: string) => void;
 }
@@ -70,6 +72,8 @@ export function RegistrationSection({
   remainingSeats,
   phase2DeadlineDate,
   turnstileSiteKey,
+  turnstileConfigLoaded = true,
+  onRefreshTurnstileConfig,
   onBookingCreated,
   onNavigateLookup,
 }: RegistrationSectionProps) {
@@ -94,6 +98,7 @@ export function RegistrationSection({
   const [honeypotWebsite, setHoneypotWebsite] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileWidgetError, setTurnstileWidgetError] = useState('');
+  const [turnstileWidgetMounted, setTurnstileWidgetMounted] = useState(false);
   const [turnstileMountNonce, setTurnstileMountNonce] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -121,7 +126,10 @@ export function RegistrationSection({
   const turnstileWidgetIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!turnstileSiteKey || confirmedBooking) return;
+    if (!turnstileSiteKey || confirmedBooking) {
+      setTurnstileWidgetMounted(false);
+      return;
+    }
 
     let cancelled = false;
     let attachedScript: HTMLScriptElement | null = null;
@@ -141,8 +149,12 @@ export function RegistrationSection({
         } catch {
           // Ignore remove failure
         }
+        turnstileWidgetIdRef.current = null;
       }
+      // Ensure clean mount node with zero leftover DOM nodes
+      turnstileContainerRef.current.replaceChildren();
       setTurnstileWidgetError('');
+      setTurnstileWidgetMounted(true);
       turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
         sitekey: turnstileSiteKey,
         action: 'booking_register',
@@ -219,6 +231,11 @@ export function RegistrationSection({
             window.clearInterval(pollTimer);
             pollTimer = null;
           }
+          if (!cancelled && !mounted) {
+            setTurnstileWidgetError(
+              'Khung xác thực bảo mật phản hồi chậm. Vui lòng bấm "Tải lại khung xác thực" hoặc tắt trình chặn quảng cáo.'
+            );
+          }
         }
       }, 125);
     }
@@ -267,15 +284,29 @@ export function RegistrationSection({
       return;
     }
 
+    if (!turnstileConfigLoaded) {
+      setErrorMessage('Hệ thống đang khởi tạo ô xác thực bảo mật, vui lòng đợi 1–2 giây rồi bấm gửi lại.');
+      onRefreshTurnstileConfig?.();
+      return;
+    }
+
+    const domTurnstileInput =
+      turnstileContainerRef.current?.querySelector<HTMLInputElement>(
+        'input[name="cf-turnstile-response"]'
+      )?.value?.trim() || '';
+
     const liveTurnstileToken =
       turnstileToken ||
       (turnstileWidgetIdRef.current &&
         typeof window.turnstile?.getResponse === 'function' &&
-        window.turnstile.getResponse(turnstileWidgetIdRef.current)) ||
+        window.turnstile.getResponse(turnstileWidgetIdRef.current)?.trim()) ||
+      domTurnstileInput ||
       '';
 
     if (turnstileSiteKey && !liveTurnstileToken) {
-      setErrorMessage('Vui lòng hoàn thành bước xác nhận bảo mật phía trên trước khi gửi phiếu.');
+      setErrorMessage(
+        'Vui lòng đợi ô xác thực chống spam phía trên hiện dấu tích xanh (hoặc bấm "Tải lại khung xác thực") rồi bấm gửi.'
+      );
       return;
     }
 
@@ -312,6 +343,9 @@ export function RegistrationSection({
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.message);
+        if (/turnstile|chống spam/i.test(err.message) && !turnstileSiteKey) {
+          onRefreshTurnstileConfig?.();
+        }
       } else {
         setErrorMessage(
           'Có lỗi kết nối khi gửi phiếu đăng ký. Vui lòng thử lại hoặc gọi trực tiếp Tịnh Thanh (0388 770 353).'
@@ -859,9 +893,26 @@ export function RegistrationSection({
                 </div>
 
                 {/* Cloudflare Turnstile Widget (mounted only when site key is active) */}
-                {turnstileSiteKey && (
+                {!turnstileConfigLoaded ? (
+                  <div className="mt-5 flex items-center gap-2 text-xs text-[#7A6A5F]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#965310]" />
+                    <span>Đang khởi tạo khung xác thực bảo mật...</span>
+                  </div>
+                ) : turnstileSiteKey ? (
                   <div className="mt-5 space-y-2">
-                    <div ref={turnstileContainerRef} />
+                    <div ref={turnstileContainerRef} className="min-h-[65px]" />
+                    {!turnstileWidgetMounted && !turnstileWidgetError && (
+                      <p className="text-xs text-[#7A6A5F] flex items-center gap-1.5">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#965310]" />
+                        <span>Đang tải ô xác thực chống spam Cloudflare...</span>
+                      </p>
+                    )}
+                    {turnstileToken && !turnstileWidgetError && (
+                      <p className="text-xs text-[#2E5E3E] flex items-center gap-1.5 font-medium">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Đã xác thực bảo mật, quý đồng đạo có thể gửi phiếu ngay.</span>
+                      </p>
+                    )}
                     {turnstileWidgetError && (
                       <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-[#92400E]/8 border border-[#92400E]/25 text-xs text-[#7C2D12]">
                         <span>{turnstileWidgetError}</span>
@@ -870,6 +921,7 @@ export function RegistrationSection({
                           onClick={() => {
                             setTurnstileToken('');
                             setTurnstileWidgetError('');
+                            setTurnstileWidgetMounted(false);
                             setTurnstileMountNonce((n) => n + 1);
                           }}
                           className="font-semibold text-[#6E2220] underline underline-offset-2 whitespace-nowrap"
@@ -879,7 +931,7 @@ export function RegistrationSection({
                       </div>
                     )}
                   </div>
-                )}
+                ) : null}
 
                 <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <p className="text-xs text-[#7A6A5F] leading-relaxed">
@@ -889,16 +941,20 @@ export function RegistrationSection({
                   </p>
                   <button
                     type="submit"
-                    disabled={submitting || effectiveRemainingSeats <= 0}
+                    disabled={submitting || effectiveRemainingSeats <= 0 || !turnstileConfigLoaded}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[48px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#551917] disabled:opacity-60 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
                   >
-                    {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {(submitting || !turnstileConfigLoaded) && (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    )}
                     <span>
                       {effectiveRemainingSeats <= 0
                         ? 'Đoàn đã đủ chỗ'
-                        : submitting
-                          ? 'Đang ghi nhận...'
-                          : 'Gửi phiếu giữ chỗ'}
+                        : !turnstileConfigLoaded
+                          ? 'Đang khởi tạo...'
+                          : submitting
+                            ? 'Đang ghi nhận...'
+                            : 'Gửi phiếu giữ chỗ'}
                     </span>
                   </button>
                 </div>

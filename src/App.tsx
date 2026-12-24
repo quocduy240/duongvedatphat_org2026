@@ -9,6 +9,7 @@ import { CamNangSection } from './components/CamNangSection';
 import { ArticleDetailPage } from './components/ArticleDetailPage';
 import { FaqSection } from './components/FaqSection';
 import { RegistrationSection } from './components/RegistrationSection';
+import { ScheduleSubscribeSection } from './components/ScheduleSubscribeSection';
 import { BookingLookupPage } from './components/BookingLookupPage';
 import { MobileStickyBar } from './components/MobileStickyBar';
 import { Footer } from './components/Footer';
@@ -31,6 +32,7 @@ import {
 import {
   fetchPublicDepartures,
   fetchPublicTourBundle,
+  fetchPublicTurnstileConfig,
   type PublicTourBundleResponse,
 } from './lib/publicApi';
 import { applyClientSeo } from './lib/seoClient';
@@ -100,6 +102,8 @@ export function App() {
   const [focusedSiteId, setFocusedSiteId] = useState<string | null>(null);
   const [focusedDayNumber, setFocusedDayNumber] = useState<number | null>(null);
   const [loadedArticleForSeo, setLoadedArticleForSeo] = useState<ArticleEntity | null>(null);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string>('');
+  const [turnstileConfigLoaded, setTurnstileConfigLoaded] = useState<boolean>(false);
 
   const [largeText, setLargeText] = useState<boolean>(() => {
     try {
@@ -123,13 +127,25 @@ export function App() {
     }
   }, [largeText]);
 
+  const refreshTurnstileConfig = useCallback(async () => {
+    const cfg = await fetchPublicTurnstileConfig();
+    setTurnstileSiteKey(cfg.enabled ? cfg.site_key : '');
+    setTurnstileConfigLoaded(true);
+  }, []);
+
   const refreshPublicData = useCallback(async () => {
-    const [{ bundle: latest }, latestDepartures] = await Promise.all([
+    const [{ bundle: latest }, latestDepartures, turnstileCfg] = await Promise.all([
       fetchPublicTourBundle(),
       fetchPublicDepartures(),
+      fetchPublicTurnstileConfig(),
     ]);
     setBundle(latest);
     setDepartures(latestDepartures);
+    const resolvedSiteKey = turnstileCfg.enabled
+      ? turnstileCfg.site_key
+      : latest.turnstile_site_key || '';
+    setTurnstileSiteKey(resolvedSiteKey);
+    setTurnstileConfigLoaded(true);
     if (latestDepartures.length > 0) {
       setSelectedDepartureCode((prev) =>
         latestDepartures.some((d) => d.departure_code === prev)
@@ -377,6 +393,11 @@ export function App() {
               onOpenArticle={handleOpenArticle}
             />
 
+            <ScheduleSubscribeSection
+              solarDatesLabel={bundle.tour.solar_dates_label}
+              pdfUrl={bundle.tour.pdf_url}
+            />
+
             <CostAndPrepSection
               tour={bundle.tour}
               phase2DeadlineDate={bundle.phase2_deadline_date}
@@ -401,7 +422,11 @@ export function App() {
               onSelectDepartureCode={setSelectedDepartureCode}
               remainingSeats={bundle.remaining_seats}
               phase2DeadlineDate={bundle.phase2_deadline_date}
-              turnstileSiteKey={bundle.turnstile_site_key}
+              turnstileSiteKey={turnstileSiteKey || bundle.turnstile_site_key}
+              turnstileConfigLoaded={turnstileConfigLoaded}
+              onRefreshTurnstileConfig={() => {
+                void refreshTurnstileConfig();
+              }}
               onBookingCreated={() => {
                 void refreshPublicData();
               }}

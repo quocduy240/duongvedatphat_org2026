@@ -165,12 +165,11 @@ export function buildAdminSessionCookie(
     `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
+    'SameSite=Lax',
     `Max-Age=${maxAgeSeconds}`,
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None', 'Partitioned');
-  } else {
-    attrs.push('SameSite=Lax');
+    attrs.push('Secure');
   }
   return attrs.join('; ');
 }
@@ -180,12 +179,11 @@ export function buildClearAdminSessionCookie(isHttps: boolean): string {
     `${ADMIN_COOKIE_NAME}=`,
     'Path=/',
     'HttpOnly',
+    'SameSite=Lax',
     'Max-Age=0',
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None', 'Partitioned');
-  } else {
-    attrs.push('SameSite=Lax');
+    attrs.push('Secure');
   }
   return attrs.join('; ');
 }

@@ -15,6 +15,8 @@ import type {
   PaymentWebhookEventEntity,
   PilgrimDocumentEntity,
   PilgrimEntity,
+  SubscriberListOverview,
+  SubscriberStatus,
   TourTemplateEntity,
   VietQrResult,
   VisaStatus,
@@ -33,6 +35,7 @@ export interface AdminAuthStatusResponse {
   authenticated: boolean;
   google_oauth_enabled: boolean;
   google_auth_url_endpoint: string;
+  google_redirect_uri?: string;
   admin: AdminSessionUser | null;
 }
 
@@ -88,6 +91,7 @@ async function adminFetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(url, {
       ...init,
+      cache: 'no-store',
       credentials: 'include',
       headers: {
         Accept: 'application/json',
@@ -529,5 +533,66 @@ export function listAdminCrmContacts(params?: {
   if (params?.returning) qs.set('returning', '1');
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return adminFetchJson<CrmContactsOverview>(`/api/v1/admin/crm/contacts${suffix}`);
+}
+
+// Schedule Email Subscribers Management
+export function listAdminSubscribers(params?: {
+  q?: string;
+  status?: SubscriberStatus;
+}): Promise<SubscriberListOverview> {
+  const qs = new URLSearchParams();
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
+  if (params?.status) qs.set('status', params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return adminFetchJson<SubscriberListOverview>(`/api/v1/admin/subscribers${suffix}`);
+}
+
+export async function updateAdminSubscriberStatus(
+  id: string,
+  status: SubscriberStatus
+): Promise<void> {
+  await adminFetchJson<undefined>(`/api/v1/admin/subscribers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function deleteAdminSubscriber(id: string): Promise<void> {
+  await adminFetchJson<undefined>(`/api/v1/admin/subscribers/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function downloadSubscribersCsv(onlyActive = false): Promise<void> {
+  const suffix = onlyActive ? '?active=1' : '';
+  const res = await fetch(`/api/v1/admin/subscribers/export.csv${suffix}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    throw new ApiClientError('Không thể xuất file CSV danh sách email nhận lịch trình.', res.status);
+  }
+  const blob = await res.blob();
+  const stamp = new Date().toISOString().slice(0, 10);
+  triggerBrowserDownload(blob, `email-nhan-lich-trinh-${stamp}.csv`);
+}
+
+export function broadcastItineraryEmail(payload: {
+  subject: string;
+  headline: string;
+  message_body: string;
+  highlight_dates?: string;
+  cta_label?: string;
+  cta_url?: string;
+  test_only?: boolean;
+}): Promise<{
+  test_only: boolean;
+  total_recipients: number;
+  sent_count: number;
+  failed_count: number;
+}> {
+  return adminFetchJson('/api/v1/admin/subscribers/broadcast', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 

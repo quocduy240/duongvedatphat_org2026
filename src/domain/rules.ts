@@ -237,6 +237,31 @@ export function isValidVietnamesePhone(raw: string): boolean {
   return /^0[1-9]\d{8,9}$/.test(normalized);
 }
 
+export function normalizeEmailAddress(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmailAddress(raw: string): boolean {
+  const cleaned = normalizeEmailAddress(raw);
+  if (!cleaned || cleaned.length > 254) return false;
+  // Block header injection / control characters / whitespace
+  if (/[\r\n\t\s\u0000-\u001f\u007f]/.test(cleaned)) return false;
+  const parts = cleaned.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || local.length > 64 || !domain || domain.length > 253) return false;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) return false;
+  return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local) && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(domain);
+}
+
+export function generateSecureTokenHex(byteLength = 24): string {
+  const safeLen = Math.max(16, Math.min(64, Math.floor(byteLength)));
+  const bytes = new Uint8Array(safeLen);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 const BOOKING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function generateBookingCode(prefix = 'DP26'): string {

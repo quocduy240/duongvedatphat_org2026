@@ -2,8 +2,10 @@ import { Hono } from 'hono';
 import { DepartureCrmUseCases } from '../../application/departureCrmUseCases';
 import { GenerateVietQrUseCase } from '../../application/paymentUseCases';
 import { DomainError, PublicUseCases } from '../../application/publicUseCases';
+import { SubscriberUseCases } from '../../application/subscriberUseCases';
 import type { CachePort, StoragePort } from '../../domain/repositories';
 import { resolveSafePublicMediaPath } from '../../domain/rules';
+import { escapeHtml } from '../../infrastructure/email/emailService';
 import type { WorkerAppEnv } from './types';
 
 function getClientIp(request: Request): string | null {
@@ -14,12 +16,43 @@ function getClientIp(request: Request): string | null {
   );
 }
 
+function renderUnsubscribeHtml(params: { ok: boolean; message: string; emailMasked?: string | null }): string {
+  const title = params.ok ? 'Đã hủy nhận email lịch trình' : 'Không thể xử lý yêu cầu';
+  return `<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escapeHtml(title)} — Đường Về Đất Phật</title>
+</head>
+<body style="margin:0;padding:32px 16px;background:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#2A1E17;">
+  <div style="max-width:520px;margin:48px auto;background:#FFFFFF;border:1px solid #E4D9C8;border-radius:10px;overflow:hidden;">
+    <div style="background:#6E2220;color:#FAF7F2;padding:20px 24px;">
+      <p style="margin:0;font-size:12px;letter-spacing:0.06em;color:#DFB262;">DUONGVEDATPHAT.ORG</p>
+      <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;">${escapeHtml(title)}</h1>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">${escapeHtml(params.message)}</p>
+      ${
+        params.emailMasked
+          ? `<p style="margin:0 0 18px;font-size:13px;color:#57473D;">Địa chỉ email: <strong>${escapeHtml(params.emailMasked)}</strong></p>`
+          : ''
+      }
+      <a href="/" style="display:inline-block;padding:10px 18px;background:#6E2220;color:#FAF7F2;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Quay về trang chủ Đường Về Đất Phật</a>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 export function createPublicRoutes(
   buildUseCases: (env: WorkerAppEnv['Bindings']) => PublicUseCases,
   buildVietQrUseCase: (env: WorkerAppEnv['Bindings']) => GenerateVietQrUseCase,
   buildCache: (env: WorkerAppEnv['Bindings']) => CachePort,
   buildStorage: (env: WorkerAppEnv['Bindings']) => StoragePort,
-  buildDepartureCrmUseCases: (env: WorkerAppEnv['Bindings']) => DepartureCrmUseCases
+  buildDepartureCrmUseCases: (env: WorkerAppEnv['Bindings']) => DepartureCrmUseCases,
+  buildTurnstilePublicConfig: (env: WorkerAppEnv['Bindings']) => { enabled: boolean; site_key: string },
+  buildSubscriberUseCases: (env: WorkerAppEnv['Bindings']) => SubscriberUseCases
 ) {
   const app = new Hono<WorkerAppEnv>();
 
@@ -61,9 +94,16 @@ export function createPublicRoutes(
     return c.json({ success: false, error: 'Không tìm thấy tệp phương tiện.' }, 404);
   });
 
+  app.get('/turnstile-config', (c) => {
+    const cfg = buildTurnstilePublicConfig(c.env);
+    c.header('Cache-Control', 'no-store, max-age=0');
+    return c.json({ success: true, data: cfg });
+  });
+
   app.get('/tour', async (c) => {
     const uc = buildUseCases(c.env);
     const data = await uc.getPublicTourBundle();
+    c.header('Cache-Control', 'no-store, max-age=0');
     return c.json({ success: true, data });
   });
 
@@ -71,6 +111,85 @@ export function createPublicRoutes(
     const uc = buildDepartureCrmUseCases(c.env);
     const data = await uc.listPublicDepartures();
     return c.json({ success: true, data });
+  });
+
+  app.post('/subscribers', async (c) => {
+    const uc = buildSubscriberUseCases(c.env);
+    let body: {
+      email?: string;
+      full_name?: string;
+      source?: string;
+      website?: string;
+    };
+    try {
+      body = (await c.req.json()) as {
+        email?: string;
+        full_name?: string;
+        source?: string;
+        website?: string;
+      };
+    } catch {
+      throw new DomainError('Dữ liệu đăng ký email không hợp lệ.', 400);
+    }
+
+    const result = await uc.subscribePublicEmail(
+      {
+        email: body.email ?? '',
+        full_name: body.full_name,
+        source: body.source,
+        website: body.website,
+      },
+      getClientIp(c.req.raw)
+    );
+
+    return c.json({ success: true, data: result }, result.already_subscribed ? 200 : 201);
+  });
+
+  app.get('/subscribers/unsubscribe', async (c) => {
+    const uc = buildSubscriberUseCases(c.env);
+    const token = c.req.query('token') ?? '';
+    const wantsJson = (c.req.header('Accept') ?? '').includes('application/json');
+
+    try {
+      const result = await uc.unsubscribeByToken(token);
+      if (wantsJson) {
+        return c.json({ success: true, data: result });
+      }
+      return new Response(
+        renderUnsubscribeHtml({
+          ok: true,
+          message: result.message,
+          emailMasked: result.email_masked,
+        }),
+        {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store, private',
+          },
+        }
+      );
+    } catch (err) {
+      const status = err instanceof DomainError ? err.statusCode : 400;
+      const message =
+        err instanceof Error ? err.message : 'Liên kết hủy đăng ký không hợp lệ.';
+      if (wantsJson) {
+        return c.json({ success: false, error: message }, status as 400 | 404);
+      }
+      return new Response(
+        renderUnsubscribeHtml({
+          ok: false,
+          message,
+        }),
+        {
+          status,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store, private',
+          },
+        }
+      );
+    }
   });
 
   app.get('/articles', async (c) => {

@@ -352,3 +352,37 @@ export interface CrmContactsOverview {
   contacts: CrmContactSummary[];
 }
 
+export type SubscriberStatus = 'active' | 'unsubscribed';
+
+export interface ScheduleSubscriberEntity {
+  id: string;
+  email: string;
+  full_name: string | null;
+  source: string;
+  status: SubscriberStatus;
+  unsubscribe_token: string;
+  subscribed_at: string;
+  unsubscribed_at: string | null;
+  last_notified_at: string | null;
+  updated_at: string;
+}
+
+export interface SubscriberPublicSummary {
+  id: string;
+  email: string;
+  full_name: string | null;
+  source: string;
+  status: SubscriberStatus;
+  subscribed_at: string;
+  unsubscribed_at: string | null;
+  last_notified_at: string | null;
+  updated_at: string;
+}
+
+export interface SubscriberListOverview {
+  total: number;
+  active_count: number;
+  unsubscribed_count: number;
+  subscribers: SubscriberPublicSummary[];
+}
+

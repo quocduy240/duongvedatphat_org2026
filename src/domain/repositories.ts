@@ -20,6 +20,8 @@ import type {
   PilgrimDocumentEntity,
   PilgrimEntity,
   RoomPreference,
+  ScheduleSubscriberEntity,
+  SubscriberStatus,
   TourEntity,
   TourTemplateEntity,
   VisaPackPilgrimRecord,
@@ -304,6 +306,51 @@ export interface BookingNotificationEmailPayload {
   createdAtIso: string;
 }
 
+export interface ScheduleWelcomeEmailPayload {
+  toEmail: string;
+  fullName: string | null;
+  tourTitle: string;
+  solarDatesLabel: string;
+  lunarDatesLabel: string;
+  priceVnd: number;
+  remainingSeats: number;
+  maxSeats: number;
+  itineraryUrl: string;
+  pdfUrl: string;
+  unsubscribeUrl: string;
+}
+
+export interface ItineraryBroadcastEmailPayload {
+  toEmail: string;
+  fullName: string | null;
+  subject: string;
+  headline: string;
+  messageBody: string;
+  highlightDates?: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  unsubscribeUrl: string;
+}
+
+export interface SubscriberRepository {
+  findByEmail(email: string): Promise<ScheduleSubscriberEntity | null>;
+  findById(id: string): Promise<ScheduleSubscriberEntity | null>;
+  findByUnsubscribeToken(token: string): Promise<ScheduleSubscriberEntity | null>;
+  upsertActiveSubscriber(input: {
+    email: string;
+    full_name: string | null;
+    source: string;
+    unsubscribe_token: string;
+  }): Promise<{ subscriber: ScheduleSubscriberEntity; isNew: boolean; reactivated: boolean }>;
+  updateStatus(id: string, status: SubscriberStatus): Promise<void>;
+  markNotified(ids: string[], notifiedAtIso: string): Promise<void>;
+  listSubscribers(filters?: {
+    status?: SubscriberStatus;
+    query?: string;
+  }): Promise<ScheduleSubscriberEntity[]>;
+  deleteSubscriber(id: string): Promise<void>;
+}
+
 export interface EmailSendResult {
   sent: boolean;
   provider: 'resend' | 'brevo' | 'none';
@@ -319,6 +366,8 @@ export interface EmailPort {
     otpCode: string;
     expiresMinutes: number;
   }): Promise<EmailSendResult>;
+  sendScheduleWelcomeEmail?(payload: ScheduleWelcomeEmailPayload): Promise<EmailSendResult>;
+  sendItineraryBroadcastEmail?(payload: ItineraryBroadcastEmailPayload): Promise<EmailSendResult>;
 }
 
 export interface CachePort {

@@ -63,17 +63,25 @@ export function resolveCanonicalAppBaseUrl(env: {
   return 'https://duongvedatphat.org';
 }
 
+function escapeHtmlText(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function buildOAuthStateCookie(nonce: string, isHttps: boolean): string {
   const attrs = [
     `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(nonce)}`,
     'Path=/',
     'HttpOnly',
+    'SameSite=Lax',
     'Max-Age=600',
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None', 'Partitioned');
-  } else {
-    attrs.push('SameSite=Lax');
+    attrs.push('Secure');
   }
   return attrs.join('; ');
 }
@@ -83,12 +91,11 @@ export function buildClearOAuthStateCookie(isHttps: boolean): string {
     `${OAUTH_STATE_COOKIE_NAME}=`,
     'Path=/',
     'HttpOnly',
+    'SameSite=Lax',
     'Max-Age=0',
   ];
   if (isHttps) {
-    attrs.push('Secure', 'SameSite=None', 'Partitioned');
-  } else {
-    attrs.push('SameSite=Lax');
+    attrs.push('Secure');
   }
   return attrs.join('; ');
 }
@@ -98,16 +105,21 @@ export function renderOAuthCallbackHtml(params: {
   scriptNonce: string;
   errorMessage?: string;
 }): string {
+  const errorText = params.errorMessage || 'Đăng nhập Google không thành công.';
   const payload = params.success
     ? { type: 'OAUTH_AUTH_SUCCESS' }
     : {
         type: 'OAUTH_AUTH_ERROR',
-        error: params.errorMessage || 'Đăng nhập Google không thành công.',
+        error: errorText,
       };
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const redirectTarget = params.success
+    ? '/admin'
+    : `/admin?oauth_error=${encodeURIComponent(errorText)}`;
+  const safeRedirectJson = JSON.stringify(redirectTarget).replace(/</g, '\\u003c');
   const statusText = params.success
-    ? 'Đăng nhập Google thành công. Cửa sổ này sẽ tự động đóng lại...'
-    : 'Đăng nhập Google chưa thành công. Bạn có thể đóng cửa sổ này và thử lại.';
+    ? 'Đăng nhập Google thành công. Đang chuyển về trang quản trị...'
+    : errorText;
 
   return `<!doctype html>
 <html lang="vi">
@@ -120,15 +132,17 @@ export function renderOAuthCallbackHtml(params: {
     <script nonce="${params.scriptNonce}">
       (function () {
         var msg = ${safeJson};
+        var redirectUrl = ${safeRedirectJson};
         if (window.opener) {
           window.opener.postMessage(msg, window.location.origin);
           window.close();
         } else {
-          window.location.href = '/admin';
+          window.location.replace(redirectUrl);
         }
       })();
     </script>
-    <p>${statusText}</p>
+    <p>${escapeHtmlText(statusText)}</p>
+    <p style="margin-top:16px;"><a href="${escapeHtmlText(redirectTarget)}" style="color:#6E2220;">Quay lại trang quản trị /admin</a></p>
   </body>
 </html>`;
 }

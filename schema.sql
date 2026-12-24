@@ -204,6 +204,19 @@ CREATE TABLE IF NOT EXISTS announcements (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS schedule_subscribers (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  full_name TEXT,
+  source TEXT NOT NULL DEFAULT 'homepage',
+  status TEXT NOT NULL DEFAULT 'active',
+  unsubscribe_token TEXT UNIQUE NOT NULL,
+  subscribed_at TEXT NOT NULL,
+  unsubscribed_at TEXT,
+  last_notified_at TEXT,
+  updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_itinerary_tour_day ON itinerary_days(tour_id, day_number);
 CREATE INDEX IF NOT EXISTS idx_holy_sites_tour_order ON holy_sites(tour_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_bookings_tour_status ON bookings(tour_id, booking_status, created_at);
@@ -216,3 +229,4 @@ CREATE INDEX IF NOT EXISTS idx_articles_status ON articles(status, sort_order);
 CREATE INDEX IF NOT EXISTS idx_articles_site ON articles(linked_holy_site_code);
 CREATE INDEX IF NOT EXISTS idx_faqs_order ON faqs(is_published, sort_order);
 CREATE INDEX IF NOT EXISTS idx_announcements_pin ON announcements(is_published, is_pinned, created_at);
+CREATE INDEX IF NOT EXISTS idx_subscribers_status ON schedule_subscribers(status, subscribed_at);

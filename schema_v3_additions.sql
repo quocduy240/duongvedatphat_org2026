@@ -74,6 +74,20 @@ CREATE TABLE IF NOT EXISTS backup_logs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS schedule_subscribers (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  full_name TEXT,
+  source TEXT NOT NULL DEFAULT 'homepage',
+  status TEXT NOT NULL DEFAULT 'active',
+  unsubscribe_token TEXT UNIQUE NOT NULL,
+  subscribed_at TEXT NOT NULL,
+  unsubscribed_at TEXT,
+  last_notified_at TEXT,
+  updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_departures_status ON departures(status, start_date_solar);
 CREATE INDEX IF NOT EXISTS idx_webhook_tx ON payment_webhook_events(external_tx_id);
 CREATE INDEX IF NOT EXISTS idx_funnel_event_time ON funnel_events(event_name, created_at);
+CREATE INDEX IF NOT EXISTS idx_subscribers_status ON schedule_subscribers(status, subscribed_at);

@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  Mail,
   Menu,
   RefreshCw,
   Shield,
@@ -30,6 +31,7 @@ import { AdminBookingsTab } from './AdminBookingsTab';
 import { AdminCmsTab } from './AdminCmsTab';
 import { AdminCrmTab } from './AdminCrmTab';
 import { AdminDeparturesTab } from './AdminDeparturesTab';
+import { AdminSubscribersTab } from './AdminSubscribersTab';
 import { AdminSuperUsersTab } from './AdminSuperUsersTab';
 import { AdminWebhooksTab } from './AdminWebhooksTab';
 
@@ -38,6 +40,7 @@ type AdminTabId =
   | 'departures'
   | 'bookings'
   | 'crm'
+  | 'subscribers'
   | 'webhooks'
   | 'cms'
   | 'super_users';
@@ -148,6 +151,7 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
     { id: 'departures', label: 'Các đợt khởi hành', icon: CalendarRange },
     { id: 'bookings', label: 'Phiếu giữ chỗ & Visa', icon: ClipboardList },
     { id: 'crm', label: 'Khách hàng CRM', icon: Users },
+    { id: 'subscribers', label: 'Email nhận lịch trình', icon: Mail },
     { id: 'webhooks', label: 'Đối soát chuyển khoản', icon: CreditCard },
     { id: 'cms', label: 'Nội dung & Cẩm nang', icon: BookOpen },
     { id: 'super_users', label: 'Quản trị & Nhật ký', icon: Shield, superOnly: true },
@@ -466,6 +470,8 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
           )}
 
           {activeTab === 'crm' && <AdminCrmTab />}
+
+          {activeTab === 'subscribers' && <AdminSubscribersTab />}
 
           {activeTab === 'webhooks' && <AdminWebhooksTab />}
 

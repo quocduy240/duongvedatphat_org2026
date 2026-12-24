@@ -53,6 +53,19 @@ export function AdminAuthScreen({
   const [errorMessage, setErrorMessage] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
 
+  // Read OAuth redirect error (?oauth_error=...) when returning from /auth/callback
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthErr = params.get('oauth_error');
+    if (oauthErr) {
+      setErrorMessage(oauthErr);
+      params.delete('oauth_error');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, []);
+
   // Support postMessage callback if Google OAuth finishes in a secondary window
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -220,16 +233,48 @@ export function AdminAuthScreen({
               </div>
             </div>
           ) : authStatus && !authStatus.has_admin ? (
-            <form onSubmit={handleInitialSetup} className="space-y-4">
-              <div className="p-3.5 rounded-md bg-[#F2EBE0]/75 border border-[#E4D9C8] text-xs text-[#3F2F26]">
-                Hệ thống chưa có tài khoản quản trị trong D1. Thiết lập SuperAdmin đầu tiên bên
-                dưới hoặc nạp file <code>seed.sql</code>.
-              </div>
+            <div className="space-y-5">
               {errorMessage && (
                 <div role="alert" className="p-3 rounded-md bg-[#6E2220]/8 border border-[#6E2220]/30 text-sm text-[#6E2220]">
                   {errorMessage}
                 </div>
               )}
+
+              {authStatus.google_oauth_enabled && (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    disabled={googleLoading}
+                    onClick={handleGoogleSignIn}
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 min-h-[48px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] disabled:opacity-50 transition-colors"
+                  >
+                    {googleLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4 text-[#DFB262]" />
+                    )}
+                    <span>
+                      {googleLoading
+                        ? 'Đang chuyển tới Google...'
+                        : 'Đăng nhập bằng Google (Gmail Ban Tổ Chức)'}
+                    </span>
+                  </button>
+                  <p className="text-[11px] text-[#7A6A5F] text-center leading-relaxed">
+                    Hệ thống tự động kích hoạt quyền quản trị khi đăng nhập bằng các Gmail Ban Tổ Chức đã phê duyệt.
+                  </p>
+                  <div className="relative flex items-center py-1">
+                    <span className="flex-1 h-px bg-[#E4D9C8]" />
+                    <span className="px-3 text-xs text-[#7A6A5F]">hoặc thiết lập bằng mật khẩu</span>
+                    <span className="flex-1 h-px bg-[#E4D9C8]" />
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleInitialSetup} className="space-y-4">
+              <div className="p-3.5 rounded-md bg-[#F2EBE0]/75 border border-[#E4D9C8] text-xs text-[#3F2F26]">
+                Hệ thống chưa có tài khoản quản trị trong D1. Đăng nhập bằng Gmail Ban Tổ Chức ở trên,
+                hoặc thiết lập SuperAdmin đầu tiên bên dưới.
+              </div>
               <div>
                 <label htmlFor="setup-name" className="block text-sm font-medium text-[#2A1E17]">
                   Họ tên quản trị viên
@@ -279,6 +324,7 @@ export function AdminAuthScreen({
                 <span>Khởi tạo SuperAdmin</span>
               </button>
             </form>
+            </div>
           ) : challengeToken ? (
             <form onSubmit={handleCompleteFirstLogin} className="space-y-4">
               <div className="flex items-start gap-3 p-3.5 rounded-md bg-[#F2EBE0]/80 border border-[#C9963B]/50">
@@ -433,7 +479,10 @@ export function AdminAuthScreen({
                   Chỉ cấp phép cho các Gmail quản trị đã phê duyệt (SuperAdmin &amp; Admin).
                   {authStatus && !authStatus.google_oauth_enabled && (
                     <span className="block text-[#965310] mt-1">
-                      Lưu ý: Chưa cấu hình GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET trên Cloudflare Secrets.
+                      Lưu ý: Chưa cấu hình GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET trên Cloudflare Secrets
+                      {authStatus.google_redirect_uri
+                        ? ` (Redirect URI: ${authStatus.google_redirect_uri}).`
+                        : '.'}
                     </span>
                   )}
                 </p>

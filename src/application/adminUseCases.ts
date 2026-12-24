@@ -48,6 +48,23 @@ import { DomainError, PUBLIC_TOUR_CACHE_KEY } from './publicUseCases';
 const GOOGLE_OAUTH_STATE_PREFIX = 'oauth:google:state:';
 const GOOGLE_OAUTH_STATE_TTL_SECONDS = 600;
 
+export const PREAPPROVED_GOOGLE_ADMINS: Readonly<
+  Record<string, { full_name: string; role: AdminRole }>
+> = {
+  'quocduy240@gmail.com': {
+    full_name: 'SuperAdmin Quốc Duy',
+    role: 'super_admin',
+  },
+  'thanhthatthanhphat@gmail.com': {
+    full_name: 'SuperAdmin Thành Thật Thành Phật',
+    role: 'super_admin',
+  },
+  'nguyenthanh770353@gmail.com': {
+    full_name: 'Thanh Cư Sĩ (Tịnh Thanh)',
+    role: 'admin',
+  },
+};
+
 const OTP_TTL_MINUTES = 10;
 const MAX_OTP_ATTEMPTS = 5;
 
@@ -188,7 +205,33 @@ export class AdminUseCases {
       throw new DomainError('Tài khoản Google chưa xác minh địa chỉ Gmail chính chủ.', 403);
     }
 
-    const admin = await this.adminRepo.findAdminByEmail(normalizedEmail);
+    let admin = await this.adminRepo.findAdminByEmail(normalizedEmail);
+    if (!admin) {
+      const preapproved = PREAPPROVED_GOOGLE_ADMINS[normalizedEmail];
+      if (preapproved && typeof this.adminRepo.createAdminUser === 'function') {
+        admin = await this.adminRepo.createAdminUser({
+          email: normalizedEmail,
+          full_name: preapproved.full_name,
+          password_hash: '',
+          role: preapproved.role,
+          must_change_password: false,
+          email_verified: true,
+        });
+        await this.adminRepo.appendAuditLog({
+          admin_user_id: admin.id,
+          action: 'ADMIN_GOOGLE_AUTO_PROVISION',
+          target_type: 'admin_user',
+          target_id: admin.id,
+          metadata_json: JSON.stringify({
+            email: admin.email,
+            role: admin.role,
+            google_sub: profile.sub,
+          }),
+          ip_address: params.remoteIp,
+        });
+      }
+    }
+
     if (!admin || !admin.is_active) {
       await this.adminRepo.appendAuditLog({
         admin_user_id: null,

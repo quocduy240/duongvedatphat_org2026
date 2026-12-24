@@ -29,6 +29,7 @@ import {
 declare global {
   interface Window {
     turnstile?: {
+      ready?: (cb: () => void) => void;
       render: (
         container: HTMLElement,
         options: {
@@ -37,9 +38,10 @@ declare global {
           theme?: 'light' | 'dark' | 'auto';
           callback: (token: string) => void;
           'expired-callback'?: () => void;
-          'error-callback'?: () => void;
+          'error-callback'?: (errorCode?: string | number) => void;
         }
       ) => string;
+      getResponse?: (widgetId?: string) => string | undefined;
       reset: (widgetId: string) => void;
       remove: (widgetId: string) => void;
     };
@@ -91,6 +93,8 @@ export function RegistrationSection({
   const [note, setNote] = useState('');
   const [honeypotWebsite, setHoneypotWebsite] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileWidgetError, setTurnstileWidgetError] = useState('');
+  const [turnstileMountNonce, setTurnstileMountNonce] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [copiedPhone, setCopiedPhone] = useState(false);
@@ -121,9 +125,16 @@ export function RegistrationSection({
 
     let cancelled = false;
     let attachedScript: HTMLScriptElement | null = null;
+    let pollTimer: number | null = null;
+    let mounted = false;
 
-    const mountWidget = () => {
-      if (cancelled || !window.turnstile || !turnstileContainerRef.current) return;
+    const renderWidget = () => {
+      if (cancelled || mounted || !window.turnstile || !turnstileContainerRef.current) return;
+      mounted = true;
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
       if (turnstileWidgetIdRef.current) {
         try {
           window.turnstile.remove(turnstileWidgetIdRef.current);
@@ -131,18 +142,48 @@ export function RegistrationSection({
           // Ignore remove failure
         }
       }
+      setTurnstileWidgetError('');
       turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
         sitekey: turnstileSiteKey,
         action: 'booking_register',
         theme: 'light',
-        callback: (token) => setTurnstileToken(token),
-        'expired-callback': () => setTurnstileToken(''),
-        'error-callback': () => setTurnstileToken(''),
+        callback: (token) => {
+          setTurnstileToken(token);
+          setTurnstileWidgetError('');
+        },
+        'expired-callback': () => {
+          setTurnstileToken('');
+          setTurnstileWidgetError(
+            'Mã xác thực bảo mật đã hết hạn. Vui lòng tích xác nhận lại phía trên.'
+          );
+        },
+        'error-callback': (errorCode) => {
+          setTurnstileToken('');
+          const codeStr = errorCode !== undefined ? String(errorCode) : '';
+          if (codeStr.startsWith('110200')) {
+            setTurnstileWidgetError(
+              'Tên miền hiện tại chưa được cấp phép trong Cloudflare Turnstile (mã 110200). Vui lòng truy cập qua duongvedatphat.org.'
+            );
+          } else {
+            setTurnstileWidgetError(
+              'Không thể hoàn tất khung xác thực Turnstile. Vui lòng bấm "Tải lại khung xác thực" và thử lại.'
+            );
+          }
+        },
       });
     };
 
+    const mountWhenReady = () => {
+      if (cancelled || mounted || !window.turnstile) return;
+      if (typeof window.turnstile.ready === 'function') {
+        window.turnstile.ready(renderWidget);
+      } else {
+        renderWidget();
+      }
+    };
+
     if (window.turnstile) {
-      mountWidget();
+      mountWhenReady();
     } else {
       const existing = document.querySelector<HTMLScriptElement>(
         'script[src^="https://challenges.cloudflare.com/turnstile/"]'
@@ -152,19 +193,43 @@ export function RegistrationSection({
         script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
         script.async = true;
         script.defer = true;
-        script.addEventListener('load', mountWidget);
+        script.addEventListener('load', mountWhenReady);
+        script.addEventListener('error', () => {
+          if (!cancelled) {
+            setTurnstileWidgetError(
+              'Không tải được khung xác thực bảo mật (có thể do trình chặn quảng cáo hoặc mạng). Vui lòng tắt chặn quảng cáo rồi tải lại.'
+            );
+          }
+        });
         attachedScript = script;
         document.head.appendChild(script);
       } else {
-        existing.addEventListener('load', mountWidget);
+        existing.addEventListener('load', mountWhenReady);
         attachedScript = existing;
       }
+
+      // Poll briefly in case an existing script already finished loading before listener attached
+      let attempts = 0;
+      pollTimer = window.setInterval(() => {
+        attempts += 1;
+        if (window.turnstile) {
+          mountWhenReady();
+        } else if (attempts >= 80) {
+          if (pollTimer !== null) {
+            window.clearInterval(pollTimer);
+            pollTimer = null;
+          }
+        }
+      }, 125);
     }
 
     return () => {
       cancelled = true;
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+      }
       if (attachedScript) {
-        attachedScript.removeEventListener('load', mountWidget);
+        attachedScript.removeEventListener('load', mountWhenReady);
       }
       if (turnstileWidgetIdRef.current && window.turnstile) {
         try {
@@ -175,7 +240,7 @@ export function RegistrationSection({
         turnstileWidgetIdRef.current = null;
       }
     };
-  }, [turnstileSiteKey, confirmedBooking]);
+  }, [turnstileSiteKey, confirmedBooking, turnstileMountNonce]);
 
   const handleCopyPhone = async () => {
     try {
@@ -202,8 +267,15 @@ export function RegistrationSection({
       return;
     }
 
-    if (turnstileSiteKey && !turnstileToken) {
-      setErrorMessage('Vui lòng hoàn thành bước xác nhận bảo mật trước khi gửi phiếu.');
+    const liveTurnstileToken =
+      turnstileToken ||
+      (turnstileWidgetIdRef.current &&
+        typeof window.turnstile?.getResponse === 'function' &&
+        window.turnstile.getResponse(turnstileWidgetIdRef.current)) ||
+      '';
+
+    if (turnstileSiteKey && !liveTurnstileToken) {
+      setErrorMessage('Vui lòng hoàn thành bước xác nhận bảo mật phía trên trước khi gửi phiếu.');
       return;
     }
 
@@ -221,8 +293,8 @@ export function RegistrationSection({
         room_preference: roomPreference,
         passport_status_note: passportStatus,
         special_note: note.trim(),
-        turnstile_token: turnstileToken,
-        'cf-turnstile-response': turnstileToken,
+        turnstile_token: liveTurnstileToken,
+        'cf-turnstile-response': liveTurnstileToken,
         website: honeypotWebsite,
       });
 
@@ -788,8 +860,24 @@ export function RegistrationSection({
 
                 {/* Cloudflare Turnstile Widget (mounted only when site key is active) */}
                 {turnstileSiteKey && (
-                  <div className="mt-5">
+                  <div className="mt-5 space-y-2">
                     <div ref={turnstileContainerRef} />
+                    {turnstileWidgetError && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-[#92400E]/8 border border-[#92400E]/25 text-xs text-[#7C2D12]">
+                        <span>{turnstileWidgetError}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTurnstileToken('');
+                            setTurnstileWidgetError('');
+                            setTurnstileMountNonce((n) => n + 1);
+                          }}
+                          className="font-semibold text-[#6E2220] underline underline-offset-2 whitespace-nowrap"
+                        >
+                          Tải lại khung xác thực
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 

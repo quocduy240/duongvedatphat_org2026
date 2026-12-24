@@ -349,12 +349,35 @@ export interface StoragePort {
   } | null>;
 }
 
+export interface TurnstileVerifyResult {
+  ok: boolean;
+  reason?:
+    | 'bypassed'
+    | 'disabled'
+    | 'missing_token'
+    | 'token_too_long'
+    | 'hostnames_not_configured'
+    | 'http_error'
+    | 'network_error'
+    | 'invalid_secret'
+    | 'token_expired_or_duplicate'
+    | 'siteverify_rejected'
+    | 'action_mismatch'
+    | 'hostname_mismatch';
+  errorCodes?: string[];
+}
+
 export interface TurnstilePort {
   verifyToken(
     token: string,
     remoteIp: string | null,
     expectedAction?: string
   ): Promise<boolean>;
+  verifyTokenDetailed?(
+    token: string,
+    remoteIp: string | null,
+    expectedAction?: string
+  ): Promise<TurnstileVerifyResult>;
 }
 
 export interface GoogleVerifiedProfile {

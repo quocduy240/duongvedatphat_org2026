@@ -112,4 +112,46 @@ describe('CloudflareTurnstileAdapter canonical Siteverify enforcement', () => {
       await misconfiguredHosts.verifyToken('valid.turnstile.token.123456', '203.0.113.10')
     ).toBe(false);
   });
+
+  it('classifies invalid-input-secret and timeout-or-duplicate via verifyTokenDetailed', async () => {
+    const adapter = new CloudflareTurnstileAdapter(
+      SECRET_KEY,
+      false,
+      SITE_KEY,
+      PROD_HOSTNAMES,
+      BOOKING_TURNSTILE_ACTION
+    );
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          'error-codes': ['invalid-input-secret'],
+        }),
+        { status: 200 }
+      )
+    );
+    const badSecret = await adapter.verifyTokenDetailed(
+      'valid.turnstile.token.123456',
+      '203.0.113.10'
+    );
+    expect(badSecret.ok).toBe(false);
+    expect(badSecret.reason).toBe('invalid_secret');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          'error-codes': ['timeout-or-duplicate'],
+        }),
+        { status: 200 }
+      )
+    );
+    const expired = await adapter.verifyTokenDetailed(
+      'valid.turnstile.token.123456',
+      '203.0.113.10'
+    );
+    expect(expired.ok).toBe(false);
+    expect(expired.reason).toBe('token_expired_or_duplicate');
+  });
 });

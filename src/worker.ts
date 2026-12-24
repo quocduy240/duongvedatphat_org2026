@@ -83,19 +83,27 @@ function buildGoogleOAuthService(env: WorkerBindings): WorkersGoogleOAuthAdapter
   });
 }
 
+const DEFAULT_PRODUCTION_TURNSTILE_HOSTNAMES = [
+  'duongvedatphat.org',
+  'www.duongvedatphat.org',
+  'duongvedatphatorg2026.quocduy240.workers.dev',
+];
+
 function resolveTurnstileHostnames(env: WorkerBindings): string {
   const explicit = (env.TURNSTILE_HOSTNAMES ?? '').trim();
   if (explicit) return explicit;
-  const fallbackHosts: string[] = [];
+  const fallbackHosts = new Set<string>(DEFAULT_PRODUCTION_TURNSTILE_HOSTNAMES);
   if (env.PUBLIC_SITE_URL) {
     try {
-      const host = new URL(env.PUBLIC_SITE_URL).hostname;
-      if (host) fallbackHosts.push(host);
+      const host = new URL(env.PUBLIC_SITE_URL).hostname.toLowerCase();
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        fallbackHosts.add(host);
+      }
     } catch {
       // Ignore malformed URL
     }
   }
-  return fallbackHosts.join(',');
+  return Array.from(fallbackHosts).join(',');
 }
 
 function buildPublicUseCases(env: WorkerBindings): PublicUseCases {

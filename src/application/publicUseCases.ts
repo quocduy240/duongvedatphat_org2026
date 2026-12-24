@@ -74,7 +74,13 @@ export class PublicUseCases {
 
   async getPublicTourBundle(): Promise<PublicTourBundle> {
     const cached = await this.cache.getJson<PublicTourBundle>(PUBLIC_TOUR_CACHE_KEY);
-    if (cached) return cached;
+    if (cached) {
+      // Always inject the live Worker Turnstile site key so env/secret changes take effect immediately
+      return {
+        ...cached,
+        turnstile_site_key: this.turnstileSiteKey,
+      };
+    }
 
     const tour = await this.tourRepo.getPrimaryTour();
     if (!tour) {
@@ -169,16 +175,37 @@ export class PublicUseCases {
       );
     }
 
-    const turnstileOk = await this.turnstile.verifyToken(
-      input.turnstile_token,
-      remoteIp,
-      'booking_register'
-    );
-    if (!turnstileOk) {
-      throw new DomainError(
-        'Xác thực chống spam (Turnstile) chưa hợp lệ. Vui lòng xác nhận lại và thử gửi.',
-        400
-      );
+    const turnstileResult =
+      typeof this.turnstile.verifyTokenDetailed === 'function'
+        ? await this.turnstile.verifyTokenDetailed(
+            input.turnstile_token,
+            remoteIp,
+            'booking_register'
+          )
+        : {
+            ok: await this.turnstile.verifyToken(
+              input.turnstile_token,
+              remoteIp,
+              'booking_register'
+            ),
+          };
+    if (!turnstileResult.ok) {
+      let message =
+        'Xác thực chống spam (Turnstile) chưa hợp lệ. Vui lòng xác nhận lại và thử gửi.';
+      if (turnstileResult.reason === 'missing_token') {
+        message =
+          'Chưa nhận được mã xác thực chống spam (Turnstile). Vui lòng đợi ô xác thực hiện dấu tích xanh (hoặc tải lại trang) rồi bấm gửi.';
+      } else if (turnstileResult.reason === 'token_expired_or_duplicate') {
+        message =
+          'Phiên xác thực chống spam đã hết hạn hoặc vừa được dùng. Ô xác thực đã được làm mới — vui lòng xác nhận lại và bấm gửi.';
+      } else if (turnstileResult.reason === 'invalid_secret') {
+        message =
+          'Cấu hình khóa bí mật Turnstile trên máy chủ chưa khớp với Site Key. Ban tổ chức vui lòng kiểm tra lại TURNSTILE_SECRET_KEY trên Cloudflare Workers.';
+      } else if (turnstileResult.reason === 'hostname_mismatch') {
+        message =
+          'Tên miền truy cập hiện tại chưa khớp danh sách tên miền Turnstile cho phép. Vui lòng truy cập qua duongvedatphat.org và thử lại.';
+      }
+      throw new DomainError(message, 400);
     }
 
     const contactName = (input.contact_name ?? '').trim();

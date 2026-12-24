@@ -2,16 +2,20 @@
 
 import { Hono, type Context } from 'hono';
 import { AdminUseCases } from './application/adminUseCases';
+import { DepartureCrmUseCases } from './application/departureCrmUseCases';
 import {
   GenerateVietQrUseCase,
   HandlePaymentWebhookUseCase,
 } from './application/paymentUseCases';
 import { DomainError, PublicUseCases } from './application/publicUseCases';
+import { SeoUseCases } from './application/seoUseCases';
 import { BuildVisaPackUseCase } from './application/visaPackUseCases';
+import { injectSeoIntoHtml } from './domain/seo';
 import {
   D1AdminRepository,
   D1BookingRepository,
   D1ContentRepository,
+  D1DepartureRepository,
   D1PaymentWebhookRepository,
   D1TourRepository,
 } from './infrastructure/cloudflare/d1Repositories';
@@ -95,7 +99,27 @@ function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
     turnstileAdapter,
     effectiveTurnstileSiteKey,
     buildEmailService(env),
-    env.BOOKING_NOTIFY_EMAIL ?? DEFAULT_BOOKING_NOTIFY_EMAILS
+    env.BOOKING_NOTIFY_EMAIL ?? DEFAULT_BOOKING_NOTIFY_EMAILS,
+    new D1DepartureRepository(env.DB)
+  );
+}
+
+function buildDepartureCrmUseCases(env: WorkerBindings): DepartureCrmUseCases {
+  return new DepartureCrmUseCases(
+    new D1DepartureRepository(env.DB),
+    new D1TourRepository(env.DB),
+    new D1BookingRepository(env.DB),
+    new D1AdminRepository(env.DB),
+    new KvCacheAdapter(env.KV)
+  );
+}
+
+function buildSeoUseCases(env: WorkerBindings): SeoUseCases {
+  return new SeoUseCases(
+    new D1TourRepository(env.DB),
+    new D1ContentRepository(env.DB),
+    new KvCacheAdapter(env.KV),
+    env.PUBLIC_SITE_URL ?? env.APP_URL
   );
 }
 
@@ -250,7 +274,8 @@ app.route(
     buildPublicUseCases,
     buildVietQrUseCase,
     (env) => new KvCacheAdapter(env.KV),
-    (env) => new R2StorageAdapter(env.R2)
+    (env) => new R2StorageAdapter(env.R2),
+    buildDepartureCrmUseCases
   )
 );
 app.route('/api/v1/webhooks', createWebhookRoutes(buildPaymentWebhookUseCase));
@@ -261,6 +286,7 @@ app.route(
     buildVietQrUseCase,
     buildPaymentWebhookUseCase,
     buildVisaPackUseCase,
+    buildDepartureCrmUseCases,
   })
 );
 
@@ -268,7 +294,34 @@ app.all('/api/*', (c) =>
   c.json({ success: false, error: 'Đường dẫn API không tồn tại.' }, 404)
 );
 
-// Serve SPA static assets & attach CSP security headers (block internal planning docs)
+// Dynamic SEO routes served directly from Cloudflare Worker
+app.get('/sitemap.xml', async (c) => {
+  const seoUc = buildSeoUseCases(c.env);
+  const xml = await seoUc.getSitemapXml();
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+});
+
+app.get('/robots.txt', (c) => {
+  const seoUc = buildSeoUseCases(c.env);
+  const body = seoUc.getRobotsTxt();
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+});
+
+// Serve SPA static assets, inject dynamic SEO/OG/JSON-LD on public HTML pages & attach CSP headers
 app.all('*', async (c) => {
   const pathname = new URL(c.req.url).pathname;
   if (/^\/assets\/aistudio\/.+\.(md|json)$/i.test(pathname)) {
@@ -278,6 +331,37 @@ app.all('*', async (c) => {
   const assetResponse = await c.env.ASSETS.fetch(c.req.raw);
   const headers = new Headers(assetResponse.headers);
   applySecurityHeaders(headers);
+
+  const contentType = headers.get('Content-Type') ?? '';
+  const isPublicHtmlRoute =
+    c.req.method === 'GET' &&
+    assetResponse.ok &&
+    contentType.includes('text/html') &&
+    pathname !== '/admin' &&
+    !pathname.startsWith('/admin/');
+
+  if (isPublicHtmlRoute) {
+    const rawHtml = await assetResponse.text();
+    headers.delete('Content-Length');
+    headers.set('Content-Type', 'text/html; charset=utf-8');
+    try {
+      const seoUc = buildSeoUseCases(c.env);
+      const headMeta = await seoUc.resolvePageHeadMetadata(pathname);
+      const enhancedHtml = injectSeoIntoHtml(rawHtml, headMeta);
+      return new Response(enhancedHtml, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    } catch {
+      return new Response(rawHtml, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+  }
+
   return new Response(assetResponse.body, {
     status: assetResponse.status,
     statusText: assetResponse.statusText,

@@ -267,3 +267,88 @@ export interface VisaPackPilgrimRecord {
   pilgrim: PilgrimEntity;
   documents: PilgrimDocumentEntity[];
 }
+
+export type DepartureStatus = 'open' | 'waitlist' | 'closed' | 'completed';
+
+export interface TourTemplateEntity {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  duration_days: number;
+  default_price_vnd: number;
+  default_deposit_1_vnd: number;
+  default_deposit_2_vnd: number;
+  included: string[];
+  excluded: string[];
+  cancellation_policy_md: string;
+  requirements: string[];
+  updated_at: string;
+}
+
+export interface DepartureEntity {
+  id: string;
+  template_id: string;
+  departure_code: string;
+  start_date_solar: string;
+  end_date_solar: string;
+  date_lunar_label: string;
+  price_vnd: number;
+  deposit_1_vnd: number;
+  deposit_2_vnd: number;
+  max_seats: number;
+  status: DepartureStatus;
+  contact_name: string;
+  contact_phone: string;
+  is_featured: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeparturePublicSummary extends DepartureEntity {
+  template_title: string;
+  template_subtitle: string;
+  duration_days: number;
+  solar_dates_label: string;
+  booked_seats: number;
+  remaining_seats: number;
+}
+
+export interface CrmContactBookingRef {
+  booking_id: string;
+  booking_code: string;
+  departure_code: string;
+  tour_id: string;
+  pilgrim_count: number;
+  total_amount_vnd: number;
+  paid_amount_vnd: number;
+  booking_status: BookingStatus;
+  payment_status: PaymentStatus;
+  created_at: string;
+}
+
+export interface CrmContactSummary {
+  normalized_phone: string;
+  display_phone: string;
+  primary_name: string;
+  email: string | null;
+  trip_count: number;
+  cancelled_count: number;
+  total_pilgrims: number;
+  total_committed_vnd: number;
+  total_paid_vnd: number;
+  is_returning_pilgrim: boolean;
+  first_booking_at: string;
+  last_booking_at: string;
+  bookings: CrmContactBookingRef[];
+}
+
+export interface CrmContactsOverview {
+  total_unique_contacts: number;
+  returning_contacts: number;
+  total_active_bookings: number;
+  total_paid_vnd: number;
+  total_committed_vnd: number;
+  contacts: CrmContactSummary[];
+}
+

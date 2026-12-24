@@ -12,6 +12,7 @@ import type {
   BookingRepository,
   CachePort,
   ContentRepository,
+  DepartureRepository,
   EmailPort,
   StoragePort,
   TourRepository,
@@ -25,7 +26,9 @@ import {
   checkPassportValidity6Months,
   detectAllowedKycDocument,
   generateBookingCode,
+  isValidBookingCode,
   isValidVietnamesePhone,
+  normalizeDepartureCode,
   normalizeVietnamesePhone,
 } from '../domain/rules';
 
@@ -65,7 +68,8 @@ export class PublicUseCases {
     private readonly turnstile: TurnstilePort,
     private readonly turnstileSiteKey: string,
     private readonly emailService: EmailPort,
-    private readonly bookingNotifyEmail: string
+    private readonly bookingNotifyEmail: string,
+    private readonly departureRepo?: DepartureRepository
   ) {}
 
   async getPublicTourBundle(): Promise<PublicTourBundle> {
@@ -133,6 +137,7 @@ export class PublicUseCases {
 
   async createBooking(
     input: {
+      departure_code?: string;
       contact_name: string;
       contact_phone: string;
       contact_email?: string;
@@ -186,18 +191,57 @@ export class PublicUseCases {
       throw new DomainError('Số lượng đồng đạo đăng ký phải từ 1 đến 15 người mỗi phiếu.', 400);
     }
 
-    const tour = await this.tourRepo.getPrimaryTour();
-    if (!tour || tour.status !== 'open') {
-      throw new DomainError('Đoàn hành hương hiện đã tạm đóng nhận đăng ký mới.', 409);
+    const requestedDepCode = input.departure_code
+      ? normalizeDepartureCode(input.departure_code)
+      : '';
+    const selectedDeparture =
+      requestedDepCode && this.departureRepo
+        ? await this.departureRepo.findDepartureByCode(requestedDepCode)
+        : null;
+
+    if (requestedDepCode && this.departureRepo && !selectedDeparture && requestedDepCode !== 'DP26') {
+      throw new DomainError(`Không tìm thấy đợt khởi hành mã "${requestedDepCode}".`, 404);
     }
 
-    const seatUsage = await this.bookingRepo.getSeatUsageByTour(tour.id);
-    const { remainingSeats } = calculateRemainingSeats(tour.max_seats, seatUsage);
+    const primaryTour = await this.tourRepo.getPrimaryTour();
+    const targetTour =
+      selectedDeparture &&
+      selectedDeparture.departure_code !== 'DP26' &&
+      typeof this.tourRepo.getTourById === 'function'
+        ? (await this.tourRepo.getTourById(selectedDeparture.id)) ?? primaryTour
+        : primaryTour;
+
+    const effectiveStatus = selectedDeparture ? selectedDeparture.status : targetTour?.status;
+    if (!targetTour || effectiveStatus !== 'open') {
+      throw new DomainError('Đợt hành hương hiện đã tạm đóng nhận đăng ký mới.', 409);
+    }
+
+    const effectiveMaxSeats = selectedDeparture ? selectedDeparture.max_seats : targetTour.max_seats;
+    const effectivePriceVnd = selectedDeparture ? selectedDeparture.price_vnd : targetTour.price_vnd;
+    const effectiveDeposit1Vnd = selectedDeparture
+      ? selectedDeparture.deposit_1_vnd
+      : targetTour.deposit_phase1_vnd;
+    const effectiveDeposit2Vnd = selectedDeparture
+      ? selectedDeparture.deposit_2_vnd
+      : targetTour.deposit_phase2_vnd;
+    const effectiveDepartureDate = selectedDeparture
+      ? selectedDeparture.start_date_solar
+      : targetTour.departure_date;
+    const effectiveCoordinatorName = selectedDeparture
+      ? selectedDeparture.contact_name
+      : targetTour.coordinator_name;
+    const effectiveCoordinatorPhone = selectedDeparture
+      ? selectedDeparture.contact_phone
+      : targetTour.coordinator_phone;
+    const codePrefix = selectedDeparture ? selectedDeparture.departure_code : 'DP26';
+
+    const seatUsage = await this.bookingRepo.getSeatUsageByTour(targetTour.id);
+    const { remainingSeats } = calculateRemainingSeats(effectiveMaxSeats, seatUsage);
     if (pilgrimCount > remainingSeats) {
       throw new DomainError(
         remainingSeats > 0
-          ? `Đoàn hiện chỉ còn ${remainingSeats} ghế trống. Vui lòng liên hệ Tịnh Thanh để được hỗ trợ.`
-          : 'Đoàn đã đủ số lượng đồng đạo đăng ký. Vui lòng liên hệ Tịnh Thanh để vào danh sách chờ.',
+          ? `Đoàn hiện chỉ còn ${remainingSeats} ghế trống. Vui lòng liên hệ ${effectiveCoordinatorName} để được hỗ trợ.`
+          : `Đoàn đã đủ số lượng đồng đạo đăng ký. Vui lòng liên hệ ${effectiveCoordinatorName} để vào danh sách chờ.`,
         409
       );
     }
@@ -208,18 +252,18 @@ export class PublicUseCases {
 
     const financials = calculateBookingFinancials({
       pilgrimCount,
-      pricePerPersonVnd: tour.price_vnd,
-      depositPhase1PerPersonVnd: tour.deposit_phase1_vnd,
-      depositPhase2PerPersonVnd: tour.deposit_phase2_vnd,
+      pricePerPersonVnd: effectivePriceVnd,
+      depositPhase1PerPersonVnd: effectiveDeposit1Vnd,
+      depositPhase2PerPersonVnd: effectiveDeposit2Vnd,
       paidAmountVnd: 0,
     });
 
-    // Generate unique DP26-XXXX code (retry up to 5 times against collision)
-    let bookingCode = generateBookingCode('DP26');
+    // Generate unique <DEPARTURE_CODE>-XXXX code (retry up to 5 times against collision)
+    let bookingCode = generateBookingCode(codePrefix);
     for (let attempt = 0; attempt < 5; attempt++) {
       const existing = await this.bookingRepo.findBookingByCode(bookingCode);
       if (!existing) break;
-      bookingCode = generateBookingCode('DP26');
+      bookingCode = generateBookingCode(codePrefix);
     }
 
     const pilgrimsInput =
@@ -238,7 +282,7 @@ export class PublicUseCases {
           }));
 
     const booking = await this.bookingRepo.createBookingWithPilgrims({
-      tour_id: tour.id,
+      tour_id: targetTour.id,
       booking_code: bookingCode,
       contact_name: contactName,
       contact_phone: contactPhone,
@@ -252,18 +296,21 @@ export class PublicUseCases {
       pilgrims: pilgrimsInput,
     });
 
-    await this.cache.delete(PUBLIC_TOUR_CACHE_KEY);
+    await Promise.all([
+      this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.cache.delete('cache:v1:public:departures'),
+    ]);
 
     const { zaloUrl, prefillMessage } = buildZaloPrefillUrl({
-      coordinatorPhoneRaw: tour.coordinator_phone,
+      coordinatorPhoneRaw: effectiveCoordinatorPhone,
       bookingCode: booking.booking_code,
       contactName: booking.contact_name,
       pilgrimCount: booking.pilgrim_count,
     });
 
     const phase2Deadline = calculatePhase2DeadlineDate(
-      tour.departure_date,
-      tour.phase2_deadline_days_before
+      effectiveDepartureDate,
+      targetTour.phase2_deadline_days_before
     );
 
     const defaultRecipients = 'nguyenthanh770353@gmail.com,thanhthatthanhphat@gmail.com';
@@ -309,8 +356,8 @@ export class PublicUseCases {
       phase2_deadline_date: phase2Deadline,
       zalo_prefill_url: zaloUrl,
       zalo_prefill_message: prefillMessage,
-      coordinator_name: tour.coordinator_name,
-      coordinator_phone: tour.coordinator_phone,
+      coordinator_name: effectiveCoordinatorName,
+      coordinator_phone: effectiveCoordinatorPhone,
       email_notified: emailNotified,
       created_at: booking.created_at,
     };
@@ -324,7 +371,7 @@ export class PublicUseCases {
 
     const cleanCode = code.trim().toUpperCase();
     const normalizedPhone = normalizeVietnamesePhone(phone.trim());
-    if (!/^DP26-[A-Z0-9]{4}$/.test(cleanCode) || !isValidVietnamesePhone(normalizedPhone)) {
+    if (!isValidBookingCode(cleanCode) || !isValidVietnamesePhone(normalizedPhone)) {
       throw new DomainError(
         'Vui lòng nhập đúng Mã giữ chỗ (ví dụ: DP26-ABCD) và Số điện thoại đã đăng ký.',
         400

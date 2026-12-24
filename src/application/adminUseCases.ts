@@ -1155,6 +1155,7 @@ export class AdminUseCases {
 
     await Promise.all([
       this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.cache.delete('cache:v1:seo:sitemap'),
       this.adminRepo.appendAuditLog({
         admin_user_id: admin.sub,
         action: 'CREATE_ARTICLE',
@@ -1180,6 +1181,7 @@ export class AdminUseCases {
     await this.contentRepo.updateArticle(id, patch);
     await Promise.all([
       this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.cache.delete('cache:v1:seo:sitemap'),
       this.adminRepo.appendAuditLog({
         admin_user_id: admin.sub,
         action: 'UPDATE_ARTICLE',
@@ -1195,6 +1197,7 @@ export class AdminUseCases {
     await this.contentRepo.deleteArticle(id);
     await Promise.all([
       this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.cache.delete('cache:v1:seo:sitemap'),
       this.adminRepo.appendAuditLog({
         admin_user_id: admin.sub,
         action: 'DELETE_ARTICLE',

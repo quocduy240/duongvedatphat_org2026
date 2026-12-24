@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
+  CalendarRange,
   ClipboardList,
   CreditCard,
   LayoutDashboard,
@@ -27,10 +28,19 @@ import { LotusMark } from '../BuddhistMotifs';
 import { AdminAuthScreen } from './AdminAuthScreen';
 import { AdminBookingsTab } from './AdminBookingsTab';
 import { AdminCmsTab } from './AdminCmsTab';
+import { AdminCrmTab } from './AdminCrmTab';
+import { AdminDeparturesTab } from './AdminDeparturesTab';
 import { AdminSuperUsersTab } from './AdminSuperUsersTab';
 import { AdminWebhooksTab } from './AdminWebhooksTab';
 
-type AdminTabId = 'dashboard' | 'bookings' | 'webhooks' | 'cms' | 'super_users';
+type AdminTabId =
+  | 'dashboard'
+  | 'departures'
+  | 'bookings'
+  | 'crm'
+  | 'webhooks'
+  | 'cms'
+  | 'super_users';
 
 interface AdminPortalPageProps {
   onNavigatePublic: () => void;
@@ -135,7 +145,9 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
     superOnly?: boolean;
   }> = [
     { id: 'dashboard', label: 'Tổng quan đoàn', icon: LayoutDashboard },
+    { id: 'departures', label: 'Các đợt khởi hành', icon: CalendarRange },
     { id: 'bookings', label: 'Phiếu giữ chỗ & Visa', icon: ClipboardList },
+    { id: 'crm', label: 'Khách hàng CRM', icon: Users },
     { id: 'webhooks', label: 'Đối soát chuyển khoản', icon: CreditCard },
     { id: 'cms', label: 'Nội dung & Cẩm nang', icon: BookOpen },
     { id: 'super_users', label: 'Quản trị & Nhật ký', icon: Shield, superOnly: true },
@@ -445,9 +457,15 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
             </div>
           )}
 
+          {activeTab === 'departures' && (
+            <AdminDeparturesTab onDataMutated={() => void loadSummary()} />
+          )}
+
           {activeTab === 'bookings' && (
             <AdminBookingsTab onDataMutated={() => void loadSummary()} />
           )}
+
+          {activeTab === 'crm' && <AdminCrmTab />}
 
           {activeTab === 'webhooks' && <AdminWebhooksTab />}
 

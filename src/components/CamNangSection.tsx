@@ -240,11 +240,14 @@ export function CamNangSection({
                 className="group bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] overflow-hidden flex flex-col transition-colors duration-200 hover:border-[#C9963B]"
               >
                 {/* Privacy-First Click-to-Load Thumbnail Facade */}
-                <button
-                  type="button"
-                  onClick={() => onOpenArticle(art.slug)}
+                <a
+                  href={`/cam-nang/${encodeURIComponent(art.slug)}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpenArticle(art.slug);
+                  }}
                   aria-label={`Đọc bài và xem video: ${art.title}`}
-                  className="relative aspect-[16/9] overflow-hidden bg-[#2A1E17] text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B86B1A]"
+                  className="relative aspect-[16/9] overflow-hidden bg-[#2A1E17] text-left block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B86B1A]"
                 >
                   <VideoThumbnail videoId={art.youtube_video_id} title={art.title} compact />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#2A1E17]/75 via-[#2A1E17]/15 to-transparent" />
@@ -264,7 +267,7 @@ export function CamNangSection({
                       </span>
                     )}
                   </span>
-                </button>
+                </a>
 
                 {/* Article Editorial Content */}
                 <div className="p-5 flex-1 flex flex-col justify-between">
@@ -273,13 +276,16 @@ export function CamNangSection({
                       {site ? site.name : 'Hành hương Ấn Độ – Nepal'}
                     </p>
                     <h3 className="mt-1.5 font-serif text-xl sm:text-[1.4rem] font-semibold text-[#2A1E17] leading-snug">
-                      <button
-                        type="button"
-                        onClick={() => onOpenArticle(art.slug)}
+                      <a
+                        href={`/cam-nang/${encodeURIComponent(art.slug)}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onOpenArticle(art.slug);
+                        }}
                         className="text-left hover:text-[#6E2220] transition-colors"
                       >
                         {art.title}
-                      </button>
+                      </a>
                     </h3>
                     <p className="mt-2 text-sm text-[#57473D] leading-relaxed line-clamp-3">
                       {art.excerpt}
@@ -290,14 +296,17 @@ export function CamNangSection({
                     <span className="text-[11px] text-[#7A6A5F] truncate">
                       Thầy Huyền Diệu Official
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenArticle(art.slug)}
+                    <a
+                      href={`/cam-nang/${encodeURIComponent(art.slug)}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenArticle(art.slug);
+                      }}
                       className="inline-flex items-center gap-1.5 min-h-[38px] text-sm font-medium text-[#6E2220] hover:text-[#965310] transition-colors whitespace-nowrap shrink-0"
                     >
                       <span>Đọc &amp; xem</span>
                       <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    </a>
                   </div>
                 </div>
               </article>

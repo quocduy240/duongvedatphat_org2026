@@ -124,6 +124,49 @@ export function Footer({ pdfUrl, onNavigate }: FooterProps) {
             <p className="mt-1.5 text-xs text-[#E7DAC9]/85 leading-relaxed">
               Điện thoại · Zalo hỗ trợ tư vấn chương trình, thủ tục visa Ấn Độ (1 năm) &amp; Nepal.
             </p>
+            <div className="mt-5 pt-4 border-t border-[#FAF7F2]/15">
+              <p className="text-[11px] font-semibold tracking-wider text-[#DFB262]">
+                Trang Tứ Động Tâm
+              </p>
+              <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-[#E7DAC9]">
+                <li>
+                  <a
+                    href="/thanh-tich/bo-de-dao-trang"
+                    onClick={(e) => handleLink(e, '/thanh-tich/bo-de-dao-trang')}
+                    className="hover:text-white transition-colors"
+                  >
+                    Bồ Đề Đạo Tràng
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/thanh-tich/vuon-loc-uyen"
+                    onClick={(e) => handleLink(e, '/thanh-tich/vuon-loc-uyen')}
+                    className="hover:text-white transition-colors"
+                  >
+                    Vườn Lộc Uyển
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/thanh-tich/cau-thi-na"
+                    onClick={(e) => handleLink(e, '/thanh-tich/cau-thi-na')}
+                    className="hover:text-white transition-colors"
+                  >
+                    Câu Thi Na
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/thanh-tich/lam-ty-ni"
+                    onClick={(e) => handleLink(e, '/thanh-tich/lam-ty-ni')}
+                    className="hover:text-white transition-colors"
+                  >
+                    Lâm Tỳ Ni
+                  </a>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
 

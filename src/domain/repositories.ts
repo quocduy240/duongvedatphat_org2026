@@ -7,6 +7,8 @@ import type {
   AuditLogEntity,
   BookingEntity,
   BookingStatus,
+  DepartureEntity,
+  DepartureStatus,
   DocumentType,
   FaqEntity,
   HolySiteEntity,
@@ -19,14 +21,34 @@ import type {
   PilgrimEntity,
   RoomPreference,
   TourEntity,
+  TourTemplateEntity,
   VisaPackPilgrimRecord,
   VisaStatus,
 } from './entities';
 
 export interface TourRepository {
   getPrimaryTour(): Promise<TourEntity | null>;
+  getTourById?(tourId: string): Promise<TourEntity | null>;
   getHolySites(tourId: string): Promise<HolySiteEntity[]>;
   getItineraryDays(tourId: string): Promise<ItineraryDayEntity[]>;
+  cloneTourFromSource?(input: {
+    newTourId: string;
+    slug: string;
+    sourceTourId: string;
+    title: string;
+    subtitle: string;
+    departure_date: string;
+    return_date: string;
+    solar_dates_label: string;
+    lunar_dates_label: string;
+    price_vnd: number;
+    deposit_phase1_vnd: number;
+    deposit_phase2_vnd: number;
+    max_seats: number;
+    coordinator_name: string;
+    coordinator_phone: string;
+    status: string;
+  }): Promise<void>;
   updateTourPolicyAndConfig(
     tourId: string,
     patch: {
@@ -91,6 +113,7 @@ export interface BookingRepository {
   findBookingByCode(bookingCode: string): Promise<BookingEntity | null>;
   findBookingById(bookingId: string): Promise<BookingWithDetails | null>;
   listAllBookings(tourId: string): Promise<BookingEntity[]>;
+  listAllBookingsAcrossTours?(): Promise<BookingEntity[]>;
   listAllBookingsWithPilgrims(
     tourId: string
   ): Promise<Array<{ booking: BookingEntity; pilgrims: PilgrimEntity[] }>>;
@@ -140,6 +163,46 @@ export interface BookingRepository {
     offset: number,
     limit: number
   ): Promise<{ totalPilgrims: number; items: VisaPackPilgrimRecord[] }>;
+}
+
+export interface DepartureRepository {
+  listTemplates(): Promise<TourTemplateEntity[]>;
+  findTemplateById(id: string): Promise<TourTemplateEntity | null>;
+  listDepartures(statuses?: DepartureStatus[]): Promise<DepartureEntity[]>;
+  findDepartureById(id: string): Promise<DepartureEntity | null>;
+  findDepartureByCode(departureCode: string): Promise<DepartureEntity | null>;
+  createDeparture(input: {
+    id: string;
+    template_id: string;
+    departure_code: string;
+    start_date_solar: string;
+    end_date_solar: string;
+    date_lunar_label: string;
+    price_vnd: number;
+    deposit_1_vnd: number;
+    deposit_2_vnd: number;
+    max_seats: number;
+    status: DepartureStatus;
+    contact_name: string;
+    contact_phone: string;
+    is_featured: boolean;
+  }): Promise<DepartureEntity>;
+  updateDeparture(
+    id: string,
+    patch: Partial<{
+      start_date_solar: string;
+      end_date_solar: string;
+      date_lunar_label: string;
+      price_vnd: number;
+      deposit_1_vnd: number;
+      deposit_2_vnd: number;
+      max_seats: number;
+      status: DepartureStatus;
+      contact_name: string;
+      contact_phone: string;
+      is_featured: boolean;
+    }>
+  ): Promise<void>;
 }
 
 export interface PaymentWebhookRepository {

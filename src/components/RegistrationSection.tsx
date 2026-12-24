@@ -9,7 +9,12 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
-import type { DocumentType, RoomPreference, TourEntity } from '../domain/entities';
+import type {
+  DeparturePublicSummary,
+  DocumentType,
+  RoomPreference,
+  TourEntity,
+} from '../domain/entities';
 import { SITE_INFO } from '../data/pilgrimageData';
 import {
   ApiClientError,
@@ -42,6 +47,9 @@ declare global {
 
 interface RegistrationSectionProps {
   tour: TourEntity;
+  departures?: DeparturePublicSummary[];
+  selectedDepartureCode?: string;
+  onSelectDepartureCode?: (code: string) => void;
   remainingSeats: number;
   phase2DeadlineDate: string;
   turnstileSiteKey: string;
@@ -53,12 +61,26 @@ const LAST_BOOKING_STORAGE_KEY = 'dvdp_last_booking_v2';
 
 export function RegistrationSection({
   tour,
+  departures = [],
+  selectedDepartureCode,
+  onSelectDepartureCode,
   remainingSeats,
   phase2DeadlineDate,
   turnstileSiteKey,
   onBookingCreated,
   onNavigateLookup,
 }: RegistrationSectionProps) {
+  const activeDeparture =
+    departures.find((d) => d.departure_code === selectedDepartureCode) ??
+    departures.find((d) => d.is_featured) ??
+    departures[0] ??
+    null;
+
+  const effectiveDepartureCode = activeDeparture?.departure_code ?? 'DP26';
+  const effectivePriceVnd = activeDeparture?.price_vnd ?? tour.price_vnd;
+  const effectiveMaxSeats = activeDeparture?.max_seats ?? tour.max_seats;
+  const effectiveRemainingSeats =
+    activeDeparture !== null ? activeDeparture.remaining_seats : remainingSeats;
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -183,6 +205,7 @@ export function RegistrationSection({
     try {
       const count = Math.max(1, Math.min(15, Number(pilgrimsCount) || 1));
       const result = await createPublicBooking({
+        departure_code: effectiveDepartureCode,
         contact_name: trimmedName,
         contact_phone: phone.trim(),
         contact_email: email.trim() || undefined,
@@ -575,12 +598,37 @@ export function RegistrationSection({
                     Phiếu ghi danh hành hương
                   </h3>
                   <span className="text-xs font-medium text-[#965310] tabular-nums">
-                    Còn {remainingSeats} / {tour.max_seats} chỗ
+                    Đợt {effectiveDepartureCode} · Còn {effectiveRemainingSeats} / {effectiveMaxSeats} chỗ
                   </span>
                 </div>
                 <p className="mt-1.5 text-sm text-[#57473D]">
                   Điền thông tin để tạo phiếu đăng ký nhanh và gửi trực tiếp cho ban tổ chức.
                 </p>
+
+                {departures.length > 1 && (
+                  <div className="mt-5 p-4 rounded-md bg-[#F2EBE0]/70 border border-[#E4D9C8]">
+                    <label
+                      htmlFor="pilgrim-departure"
+                      className="block text-xs font-semibold text-[#965310] tracking-wide"
+                    >
+                      Chọn đợt khởi hành mong muốn
+                    </label>
+                    <select
+                      id="pilgrim-departure"
+                      value={effectiveDepartureCode}
+                      onChange={(e) => onSelectDepartureCode?.(e.target.value)}
+                      className="mt-2 w-full min-h-[44px] px-3 py-2 rounded-md bg-white border border-[#D8CBB8] text-sm text-[#2A1E17] focus:outline-none focus:border-[#6E2220]"
+                    >
+                      {departures.map((dep) => (
+                        <option key={dep.id} value={dep.departure_code}>
+                          {dep.departure_code} · {dep.solar_dates_label} ({dep.date_lunar_label}) —{' '}
+                          {formatVnd(dep.price_vnd)} · Còn {dep.remaining_seats}/{dep.max_seats} chỗ
+                          {dep.status === 'waitlist' ? ' (Danh sách chờ)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {errorMessage && (
                   <div
@@ -661,7 +709,7 @@ export function RegistrationSection({
                     >
                       {[1, 2, 3, 4, 5, 6, 8, 10].map((num) => (
                         <option key={num} value={String(num)}>
-                          {num} người ({formatVnd(num * tour.price_vnd)})
+                          {num} người ({formatVnd(num * effectivePriceVnd)})
                         </option>
                       ))}
                     </select>
@@ -737,17 +785,18 @@ export function RegistrationSection({
 
                 <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <p className="text-xs text-[#7A6A5F] leading-relaxed">
-                    Phiếu sẽ tạo mã giữ chỗ <strong className="text-[#2A1E17]">DP26-XXXX</strong>{' '}
-                    và gửi thông báo trực tiếp tới ban tổ chức.
+                    Phiếu sẽ tạo mã giữ chỗ{' '}
+                    <strong className="text-[#2A1E17]">{effectiveDepartureCode}-XXXX</strong> và
+                    gửi thông báo trực tiếp tới ban tổ chức.
                   </p>
                   <button
                     type="submit"
-                    disabled={submitting || remainingSeats <= 0}
+                    disabled={submitting || effectiveRemainingSeats <= 0}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[48px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#551917] disabled:opacity-60 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
                   >
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>
-                      {remainingSeats <= 0
+                      {effectiveRemainingSeats <= 0
                         ? 'Đoàn đã đủ chỗ'
                         : submitting
                           ? 'Đang ghi nhận...'

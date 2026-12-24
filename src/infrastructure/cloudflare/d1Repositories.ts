@@ -8,6 +8,8 @@ import type {
   AuditLogEntity,
   BookingEntity,
   BookingStatus,
+  DepartureEntity,
+  DepartureStatus,
   DocumentType,
   FaqEntity,
   HolySiteEntity,
@@ -21,6 +23,7 @@ import type {
   PilgrimEntity,
   RoomPreference,
   TourEntity,
+  TourTemplateEntity,
   VisaPackPilgrimRecord,
   VisaStatus,
 } from '../../domain/entities';
@@ -30,6 +33,7 @@ import type {
   BookingWithDetails,
   ContentRepository,
   CreateBookingInput,
+  DepartureRepository,
   PaymentWebhookRepository,
   TourRepository,
 } from '../../domain/repositories';
@@ -281,6 +285,14 @@ export class D1TourRepository implements TourRepository {
     return row ? mapTourRow(row) : null;
   }
 
+  async getTourById(tourId: string): Promise<TourEntity | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM tours WHERE id = ? LIMIT 1')
+      .bind(tourId)
+      .first<Record<string, unknown>>();
+    return row ? mapTourRow(row) : null;
+  }
+
   async getHolySites(tourId: string): Promise<HolySiteEntity[]> {
     const { results } = await this.db
       .prepare('SELECT * FROM holy_sites WHERE tour_id = ? ORDER BY sort_order ASC')
@@ -295,6 +307,90 @@ export class D1TourRepository implements TourRepository {
       .bind(tourId)
       .all<Record<string, unknown>>();
     return results.map(mapItineraryRow);
+  }
+
+  async cloneTourFromSource(input: {
+    newTourId: string;
+    slug: string;
+    sourceTourId: string;
+    title: string;
+    subtitle: string;
+    departure_date: string;
+    return_date: string;
+    solar_dates_label: string;
+    lunar_dates_label: string;
+    price_vnd: number;
+    deposit_phase1_vnd: number;
+    deposit_phase2_vnd: number;
+    max_seats: number;
+    coordinator_name: string;
+    coordinator_phone: string;
+    status: string;
+  }): Promise<void> {
+    const source =
+      (await this.getTourById(input.sourceTourId)) ?? (await this.getPrimaryTour());
+    const sourceDays = source ? await this.getItineraryDays(source.id) : [];
+    const now = new Date().toISOString();
+
+    const statements: D1PreparedStatement[] = [
+      this.db
+        .prepare(
+          'INSERT INTO tours (id, slug, title, subtitle, departure_date, return_date, solar_dates_label, lunar_dates_label, gathering_note, price_vnd, deposit_phase1_vnd, deposit_phase2_vnd, phase2_deadline_days_before, max_seats, coordinator_name, coordinator_phone, inclusions_json, exclusions_json, deposit_policy_markdown, pdf_url, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          input.newTourId,
+          input.slug,
+          input.title,
+          input.subtitle,
+          input.departure_date,
+          input.return_date,
+          input.solar_dates_label,
+          input.lunar_dates_label,
+          source?.gathering_note ?? 'Tập trung tại sân bay Tân Sơn Nhất trước giờ bay 3 tiếng',
+          input.price_vnd,
+          input.deposit_phase1_vnd,
+          input.deposit_phase2_vnd,
+          source?.phase2_deadline_days_before ?? 15,
+          input.max_seats,
+          input.coordinator_name,
+          input.coordinator_phone,
+          JSON.stringify(source?.inclusions ?? []),
+          JSON.stringify(source?.exclusions ?? []),
+          source?.deposit_policy_markdown ?? '',
+          source?.pdf_url ?? '',
+          input.status,
+          now
+        ),
+    ];
+
+    for (const day of sourceDays) {
+      statements.push(
+        this.db
+          .prepare(
+            'INSERT INTO itinerary_days (id, tour_id, day_number, day_label, date_label, weekday, title, location_tag, distance_or_route, region, accommodation, meal_note, summary, events_json, footnote, highlight_site_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          )
+          .bind(
+            `day_${input.newTourId}_${day.day_number}`,
+            input.newTourId,
+            day.day_number,
+            day.day_label,
+            day.date_label,
+            day.weekday,
+            day.title,
+            day.location_tag,
+            day.distance_or_route,
+            day.region,
+            day.accommodation,
+            day.meal_note,
+            day.summary,
+            JSON.stringify(day.events),
+            day.footnote,
+            day.highlight_site_code
+          )
+      );
+    }
+
+    await this.db.batch(statements);
   }
 
   async updateTourPolicyAndConfig(
@@ -506,6 +602,13 @@ export class D1BookingRepository implements BookingRepository {
     const { results } = await this.db
       .prepare('SELECT * FROM bookings WHERE tour_id = ? ORDER BY created_at DESC')
       .bind(tourId)
+      .all<Record<string, unknown>>();
+    return results.map(mapBookingRow);
+  }
+
+  async listAllBookingsAcrossTours(): Promise<BookingEntity[]> {
+    const { results } = await this.db
+      .prepare('SELECT * FROM bookings ORDER BY created_at DESC')
       .all<Record<string, unknown>>();
     return results.map(mapBookingRow);
   }
@@ -1307,3 +1410,211 @@ export class D1PaymentWebhookRepository implements PaymentWebhookRepository {
     return results.map(mapPaymentWebhookRow);
   }
 }
+
+function mapTourTemplateRow(row: Record<string, unknown>): TourTemplateEntity {
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    title: String(row.title),
+    subtitle: String(row.subtitle),
+    duration_days: Number(row.duration_days ?? 12),
+    default_price_vnd: Number(row.default_price_vnd ?? 25_000_000),
+    default_deposit_1_vnd: Number(row.default_deposit_1_vnd ?? 15_000_000),
+    default_deposit_2_vnd: Number(row.default_deposit_2_vnd ?? 10_000_000),
+    included: safeParseJsonArray<string>(row.included_json),
+    excluded: safeParseJsonArray<string>(row.excluded_json),
+    cancellation_policy_md: String(row.cancellation_policy_md ?? ''),
+    requirements: safeParseJsonArray<string>(row.requirements_json),
+    updated_at: String(row.updated_at ?? ''),
+  };
+}
+
+function mapDepartureRow(row: Record<string, unknown>): DepartureEntity {
+  const rawStatus = String(row.status ?? 'open');
+  const status: DepartureStatus =
+    rawStatus === 'waitlist' || rawStatus === 'closed' || rawStatus === 'completed'
+      ? rawStatus
+      : 'open';
+  return {
+    id: String(row.id),
+    template_id: String(row.template_id),
+    departure_code: String(row.departure_code).toUpperCase(),
+    start_date_solar: String(row.start_date_solar),
+    end_date_solar: String(row.end_date_solar),
+    date_lunar_label: String(row.date_lunar_label ?? ''),
+    price_vnd: Number(row.price_vnd ?? 25_000_000),
+    deposit_1_vnd: Number(row.deposit_1_vnd ?? 15_000_000),
+    deposit_2_vnd: Number(row.deposit_2_vnd ?? 10_000_000),
+    max_seats: Number(row.max_seats ?? 30),
+    status,
+    contact_name: String(row.contact_name ?? 'Tịnh Thanh'),
+    contact_phone: String(row.contact_phone ?? '0388 770 353'),
+    is_featured: Number(row.is_featured ?? 0) === 1,
+    created_at: String(row.created_at ?? ''),
+    updated_at: String(row.updated_at ?? ''),
+  };
+}
+
+export class D1DepartureRepository implements DepartureRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async listTemplates(): Promise<TourTemplateEntity[]> {
+    try {
+      const { results } = await this.db
+        .prepare('SELECT * FROM tour_templates ORDER BY updated_at DESC')
+        .all<Record<string, unknown>>();
+      return results.map(mapTourTemplateRow);
+    } catch {
+      return [];
+    }
+  }
+
+  async findTemplateById(id: string): Promise<TourTemplateEntity | null> {
+    try {
+      const row = await this.db
+        .prepare('SELECT * FROM tour_templates WHERE id = ? LIMIT 1')
+        .bind(id)
+        .first<Record<string, unknown>>();
+      return row ? mapTourTemplateRow(row) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async listDepartures(statuses?: DepartureStatus[]): Promise<DepartureEntity[]> {
+    try {
+      if (statuses && statuses.length > 0) {
+        const placeholders = statuses.map(() => '?').join(', ');
+        const { results } = await this.db
+          .prepare(
+            `SELECT * FROM departures WHERE status IN (${placeholders}) ORDER BY is_featured DESC, start_date_solar ASC`
+          )
+          .bind(...statuses)
+          .all<Record<string, unknown>>();
+        return results.map(mapDepartureRow);
+      }
+
+      const { results } = await this.db
+        .prepare('SELECT * FROM departures ORDER BY is_featured DESC, start_date_solar ASC')
+        .all<Record<string, unknown>>();
+      return results.map(mapDepartureRow);
+    } catch {
+      return [];
+    }
+  }
+
+  async findDepartureById(id: string): Promise<DepartureEntity | null> {
+    try {
+      const row = await this.db
+        .prepare('SELECT * FROM departures WHERE id = ? LIMIT 1')
+        .bind(id)
+        .first<Record<string, unknown>>();
+      return row ? mapDepartureRow(row) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async findDepartureByCode(departureCode: string): Promise<DepartureEntity | null> {
+    try {
+      const row = await this.db
+        .prepare('SELECT * FROM departures WHERE upper(departure_code) = upper(?) LIMIT 1')
+        .bind(departureCode.trim())
+        .first<Record<string, unknown>>();
+      return row ? mapDepartureRow(row) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async createDeparture(input: {
+    id: string;
+    template_id: string;
+    departure_code: string;
+    start_date_solar: string;
+    end_date_solar: string;
+    date_lunar_label: string;
+    price_vnd: number;
+    deposit_1_vnd: number;
+    deposit_2_vnd: number;
+    max_seats: number;
+    status: DepartureStatus;
+    contact_name: string;
+    contact_phone: string;
+    is_featured: boolean;
+  }): Promise<DepartureEntity> {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        'INSERT INTO departures (id, template_id, departure_code, start_date_solar, end_date_solar, date_lunar_label, price_vnd, deposit_1_vnd, deposit_2_vnd, max_seats, status, contact_name, contact_phone, is_featured, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        input.id,
+        input.template_id,
+        input.departure_code,
+        input.start_date_solar,
+        input.end_date_solar,
+        input.date_lunar_label,
+        input.price_vnd,
+        input.deposit_1_vnd,
+        input.deposit_2_vnd,
+        input.max_seats,
+        input.status,
+        input.contact_name,
+        input.contact_phone,
+        input.is_featured ? 1 : 0,
+        now,
+        now
+      )
+      .run();
+
+    return {
+      ...input,
+      created_at: now,
+      updated_at: now,
+    };
+  }
+
+  async updateDeparture(
+    id: string,
+    patch: Partial<{
+      start_date_solar: string;
+      end_date_solar: string;
+      date_lunar_label: string;
+      price_vnd: number;
+      deposit_1_vnd: number;
+      deposit_2_vnd: number;
+      max_seats: number;
+      status: DepartureStatus;
+      contact_name: string;
+      contact_phone: string;
+      is_featured: boolean;
+    }>
+  ): Promise<void> {
+    const existing = await this.findDepartureById(id);
+    if (!existing) return;
+    const now = new Date().toISOString();
+
+    await this.db
+      .prepare(
+        'UPDATE departures SET start_date_solar = ?, end_date_solar = ?, date_lunar_label = ?, price_vnd = ?, deposit_1_vnd = ?, deposit_2_vnd = ?, max_seats = ?, status = ?, contact_name = ?, contact_phone = ?, is_featured = ?, updated_at = ? WHERE id = ?'
+      )
+      .bind(
+        patch.start_date_solar ?? existing.start_date_solar,
+        patch.end_date_solar ?? existing.end_date_solar,
+        patch.date_lunar_label ?? existing.date_lunar_label,
+        patch.price_vnd ?? existing.price_vnd,
+        patch.deposit_1_vnd ?? existing.deposit_1_vnd,
+        patch.deposit_2_vnd ?? existing.deposit_2_vnd,
+        patch.max_seats ?? existing.max_seats,
+        patch.status ?? existing.status,
+        patch.contact_name ?? existing.contact_name,
+        patch.contact_phone ?? existing.contact_phone,
+        (patch.is_featured ?? existing.is_featured) ? 1 : 0,
+        now,
+        id
+      )
+      .run();
+  }
+}
+

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { DepartureCrmUseCases } from '../../application/departureCrmUseCases';
 import { GenerateVietQrUseCase } from '../../application/paymentUseCases';
 import { DomainError, PublicUseCases } from '../../application/publicUseCases';
 import type { CachePort, StoragePort } from '../../domain/repositories';
@@ -17,7 +18,8 @@ export function createPublicRoutes(
   buildUseCases: (env: WorkerAppEnv['Bindings']) => PublicUseCases,
   buildVietQrUseCase: (env: WorkerAppEnv['Bindings']) => GenerateVietQrUseCase,
   buildCache: (env: WorkerAppEnv['Bindings']) => CachePort,
-  buildStorage: (env: WorkerAppEnv['Bindings']) => StoragePort
+  buildStorage: (env: WorkerAppEnv['Bindings']) => StoragePort,
+  buildDepartureCrmUseCases: (env: WorkerAppEnv['Bindings']) => DepartureCrmUseCases
 ) {
   const app = new Hono<WorkerAppEnv>();
 
@@ -65,6 +67,12 @@ export function createPublicRoutes(
     return c.json({ success: true, data });
   });
 
+  app.get('/departures', async (c) => {
+    const uc = buildDepartureCrmUseCases(c.env);
+    const data = await uc.listPublicDepartures();
+    return c.json({ success: true, data });
+  });
+
   app.get('/articles', async (c) => {
     const uc = buildUseCases(c.env);
     const category = c.req.query('category') || undefined;
@@ -82,6 +90,7 @@ export function createPublicRoutes(
   app.post('/bookings', async (c) => {
     const uc = buildUseCases(c.env);
     const body = (await c.req.json()) as {
+      departure_code?: string;
       contact_name?: string;
       contact_phone?: string;
       contact_email?: string;
@@ -101,6 +110,7 @@ export function createPublicRoutes(
 
     const result = await uc.createBooking(
       {
+        departure_code: body.departure_code,
         contact_name: body.contact_name ?? '',
         contact_phone: body.contact_phone ?? '',
         contact_email: body.contact_email,

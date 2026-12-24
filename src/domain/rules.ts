@@ -1,4 +1,10 @@
-import type { PaymentStatus } from './entities';
+import type {
+  BookingEntity,
+  CrmContactBookingRef,
+  CrmContactsOverview,
+  CrmContactSummary,
+  PaymentStatus,
+} from './entities';
 
 export interface BookingFinancialSummary {
   totalAmountVnd: number;
@@ -561,3 +567,165 @@ export function resolveSafePublicMediaPath(subpath: string): SafePublicMediaReso
 
   return null;
 }
+
+export function normalizeDepartureCode(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+export function isValidDepartureCode(code: string): boolean {
+  return /^[A-Z0-9]{3,12}$/.test(code);
+}
+
+export function isValidIsoCalendarDate(iso: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month &&
+    date.getUTCDate() === day
+  );
+}
+
+export function formatSolarDateRangeLabel(startIso: string, endIso: string): string {
+  const s = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startIso.trim());
+  const e = /^(\d{4})-(\d{2})-(\d{2})$/.exec(endIso.trim());
+  if (!s || !e) return `${startIso} – ${endIso}`;
+  if (s[1] === e[1]) {
+    return `${s[3]}/${s[2]} – ${e[3]}/${e[2]}/${e[1]} (DL)`;
+  }
+  return `${s[3]}/${s[2]}/${s[1]} – ${e[3]}/${e[2]}/${e[1]} (DL)`;
+}
+
+export function isValidBookingCode(code: string): boolean {
+  return /^[A-Z0-9]{3,12}-[A-Z0-9]{4}$/.test(code.trim().toUpperCase());
+}
+
+export function extractDepartureCodeFromBookingCode(bookingCode: string): string {
+  const idx = bookingCode.indexOf('-');
+  if (idx > 0) return bookingCode.slice(0, idx).toUpperCase();
+  return 'DP26';
+}
+
+/**
+ * Pure CRM contact aggregator: merges bookings across all departures by normalized Vietnamese
+ * phone number (+84 / 84 / 0 formats collapse to canonical 0xxxxxxxxx), tracks returning pilgrims,
+ * and computes lifetime committed & paid contributions excluding cancelled bookings.
+ */
+export function aggregateCrmContactsByPhone(
+  bookings: ReadonlyArray<BookingEntity>
+): CrmContactsOverview {
+  const grouped = new Map<
+    string,
+    {
+      normalized_phone: string;
+      display_phone: string;
+      primary_name: string;
+      email: string | null;
+      trip_count: number;
+      cancelled_count: number;
+      total_pilgrims: number;
+      total_committed_vnd: number;
+      total_paid_vnd: number;
+      first_booking_at: string;
+      last_booking_at: string;
+      bookings: CrmContactBookingRef[];
+    }
+  >();
+
+  let totalActiveBookings = 0;
+  let totalPaidVnd = 0;
+  let totalCommittedVnd = 0;
+
+  // Sort oldest-to-newest so latest contact_name / display_phone wins naturally
+  const chronological = [...bookings].sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+  for (const b of chronological) {
+    const key = normalizeVietnamesePhone(b.normalized_phone || b.contact_phone);
+    if (!key) continue;
+
+    const depCode = extractDepartureCodeFromBookingCode(b.booking_code);
+    const ref: CrmContactBookingRef = {
+      booking_id: b.id,
+      booking_code: b.booking_code,
+      departure_code: depCode,
+      tour_id: b.tour_id,
+      pilgrim_count: b.pilgrim_count,
+      total_amount_vnd: b.total_amount_vnd,
+      paid_amount_vnd: b.paid_amount_vnd,
+      booking_status: b.booking_status,
+      payment_status: b.payment_status,
+      created_at: b.created_at,
+    };
+
+    let entry = grouped.get(key);
+    if (!entry) {
+      entry = {
+        normalized_phone: key,
+        display_phone: b.contact_phone || key,
+        primary_name: b.contact_name,
+        email: b.contact_email,
+        trip_count: 0,
+        cancelled_count: 0,
+        total_pilgrims: 0,
+        total_committed_vnd: 0,
+        total_paid_vnd: 0,
+        first_booking_at: b.created_at,
+        last_booking_at: b.created_at,
+        bookings: [],
+      };
+      grouped.set(key, entry);
+    } else {
+      if (b.contact_name) entry.primary_name = b.contact_name;
+      if (b.contact_phone) entry.display_phone = b.contact_phone;
+      if (b.contact_email) entry.email = b.contact_email;
+      if (b.created_at < entry.first_booking_at) entry.first_booking_at = b.created_at;
+      if (b.created_at > entry.last_booking_at) entry.last_booking_at = b.created_at;
+    }
+
+    entry.bookings.push(ref);
+
+    if (b.booking_status === 'cancelled') {
+      entry.cancelled_count += 1;
+    } else {
+      entry.trip_count += 1;
+      entry.total_pilgrims += Math.max(0, b.pilgrim_count);
+      entry.total_committed_vnd += Math.max(0, b.total_amount_vnd);
+      entry.total_paid_vnd += Math.max(0, b.paid_amount_vnd);
+
+      totalActiveBookings += 1;
+      totalCommittedVnd += Math.max(0, b.total_amount_vnd);
+      totalPaidVnd += Math.max(0, b.paid_amount_vnd);
+    }
+  }
+
+  const contacts: CrmContactSummary[] = Array.from(grouped.values())
+    .map((item) => ({
+      ...item,
+      is_returning_pilgrim: item.trip_count >= 2,
+      bookings: [...item.bookings].sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    }))
+    .sort((a, b) => {
+      if (b.total_paid_vnd !== a.total_paid_vnd) return b.total_paid_vnd - a.total_paid_vnd;
+      if (b.trip_count !== a.trip_count) return b.trip_count - a.trip_count;
+      return b.last_booking_at.localeCompare(a.last_booking_at);
+    });
+
+  const returningContacts = contacts.filter((c) => c.is_returning_pilgrim).length;
+
+  return {
+    total_unique_contacts: contacts.length,
+    returning_contacts: returningContacts,
+    total_active_bookings: totalActiveBookings,
+    total_paid_vnd: totalPaidVnd,
+    total_committed_vnd: totalCommittedVnd,
+    contacts,
+  };
+}
+

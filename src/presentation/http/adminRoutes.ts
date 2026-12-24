@@ -1,6 +1,10 @@
 import { Hono } from 'hono';
 import { AdminUseCases } from '../../application/adminUseCases';
 import {
+  DepartureCrmUseCases,
+  type CloneDepartureInput,
+} from '../../application/departureCrmUseCases';
+import {
   GenerateVietQrUseCase,
   HandlePaymentWebhookUseCase,
 } from '../../application/paymentUseCases';
@@ -39,6 +43,7 @@ export interface AdminRouteFactories {
   buildVietQrUseCase: (env: WorkerAppEnv['Bindings']) => GenerateVietQrUseCase;
   buildPaymentWebhookUseCase: (env: WorkerAppEnv['Bindings']) => HandlePaymentWebhookUseCase;
   buildVisaPackUseCase: (env: WorkerAppEnv['Bindings']) => BuildVisaPackUseCase;
+  buildDepartureCrmUseCases: (env: WorkerAppEnv['Bindings']) => DepartureCrmUseCases;
 }
 
 export function createAdminRoutes(factories: AdminRouteFactories) {
@@ -395,6 +400,45 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
         'X-Visa-Pack-Pilgrims': String(result.summary.pilgrimsInBatch),
       },
     });
+  });
+
+  // Multi-Departure & CRM routes (Batch B — Module C)
+  app.get('/departures', async (c) => {
+    const depUc = factories.buildDepartureCrmUseCases(c.env);
+    const data = await depUc.listAdminDepartures();
+    return c.json({ success: true, data });
+  });
+
+  app.post('/departures/:id/clone', async (c) => {
+    const depUc = factories.buildDepartureCrmUseCases(c.env);
+    const body = (await c.req.json()) as CloneDepartureInput;
+    const created = await depUc.cloneDeparture(
+      c.get('adminSession'),
+      c.req.param('id'),
+      body,
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data: created }, 201);
+  });
+
+  app.patch('/departures/:id', async (c) => {
+    const depUc = factories.buildDepartureCrmUseCases(c.env);
+    const body = (await c.req.json()) as Parameters<DepartureCrmUseCases['updateDeparture']>[2];
+    await depUc.updateDeparture(
+      c.get('adminSession'),
+      c.req.param('id'),
+      body,
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true });
+  });
+
+  app.get('/crm/contacts', async (c) => {
+    const depUc = factories.buildDepartureCrmUseCases(c.env);
+    const q = c.req.query('q') || undefined;
+    const onlyReturning = c.req.query('returning') === '1' || c.req.query('returning') === 'true';
+    const data = await depUc.listCrmContacts({ query: q, onlyReturning });
+    return c.json({ success: true, data });
   });
 
   // CMS Content routes

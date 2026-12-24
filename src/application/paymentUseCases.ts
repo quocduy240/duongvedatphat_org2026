@@ -18,6 +18,7 @@ import {
   calculateBookingFinancials,
   extractBookingCodeFromTransferContent,
   isBankConfigReady,
+  isValidBookingCode,
   normalizeVietnamesePhone,
 } from '../domain/rules';
 import {
@@ -117,8 +118,8 @@ export class GenerateVietQrUseCase {
   }): Promise<VietQrResult> {
     const cleanCode = params.bookingCode.trim().toUpperCase();
     const normalizedPhone = normalizeVietnamesePhone(params.phone);
-    if (!/^DP26-[A-Z0-9]{4}$/.test(cleanCode) || !normalizedPhone) {
-      throw new DomainError('Vui lòng nhập đúng mã giữ chỗ (DP26-XXXX) và số điện thoại.', 400);
+    if (!isValidBookingCode(cleanCode) || !normalizedPhone) {
+      throw new DomainError('Vui lòng nhập đúng mã giữ chỗ (ví dụ: DP26-XXXX) và số điện thoại.', 400);
     }
 
     const details = await this.bookingRepo.findBookingByCodeAndPhone(cleanCode, normalizedPhone);

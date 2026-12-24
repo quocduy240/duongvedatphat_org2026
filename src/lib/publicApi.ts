@@ -3,6 +3,7 @@ import type {
   ArticleCategory,
   ArticleEntity,
   BookingStatus,
+  DeparturePublicSummary,
   DocumentType,
   FaqEntity,
   HolySiteEntity,
@@ -15,6 +16,7 @@ import type {
 } from '../domain/entities';
 import {
   FALLBACK_PUBLIC_BUNDLE,
+  FALLBACK_TOUR,
   getFallbackArticleBySlug,
 } from '../data/publicContentFallback';
 
@@ -34,6 +36,7 @@ export interface PublicTourBundleResponse {
 }
 
 export interface CreateBookingPayload {
+  departure_code?: string;
   contact_name: string;
   contact_phone: string;
   contact_email?: string;
@@ -175,6 +178,44 @@ export async function fetchPublicTourBundle(): Promise<{
       isLiveApi: false,
     };
   }
+}
+
+export async function fetchPublicDepartures(): Promise<DeparturePublicSummary[]> {
+  try {
+    const res = await fetch('/api/v1/public/departures', {
+      headers: { Accept: 'application/json' },
+    });
+    const list = await parseJsonEnvelope<DeparturePublicSummary[]>(res);
+    if (Array.isArray(list) && list.length > 0) return list;
+  } catch {
+    // Fallback cleanly to primary DP26 departure
+  }
+  return [
+    {
+      id: 'dep-dp26',
+      template_id: 'tpl-an-do-nepal-12n',
+      departure_code: 'DP26',
+      start_date_solar: FALLBACK_TOUR.departure_date,
+      end_date_solar: FALLBACK_TOUR.return_date,
+      date_lunar_label: FALLBACK_TOUR.lunar_dates_label,
+      price_vnd: FALLBACK_TOUR.price_vnd,
+      deposit_1_vnd: FALLBACK_TOUR.deposit_phase1_vnd,
+      deposit_2_vnd: FALLBACK_TOUR.deposit_phase2_vnd,
+      max_seats: FALLBACK_TOUR.max_seats,
+      status: 'open',
+      contact_name: FALLBACK_TOUR.coordinator_name,
+      contact_phone: FALLBACK_TOUR.coordinator_phone,
+      is_featured: true,
+      created_at: FALLBACK_TOUR.updated_at,
+      updated_at: FALLBACK_TOUR.updated_at,
+      template_title: FALLBACK_TOUR.title,
+      template_subtitle: FALLBACK_TOUR.subtitle,
+      duration_days: 12,
+      solar_dates_label: FALLBACK_TOUR.solar_dates_label,
+      booked_seats: 0,
+      remaining_seats: FALLBACK_TOUR.max_seats,
+    },
+  ];
 }
 
 export async function fetchPublicArticleBySlug(slug: string): Promise<ArticleEntity> {

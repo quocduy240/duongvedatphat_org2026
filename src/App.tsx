@@ -2,17 +2,38 @@ import { useState, useEffect, useCallback } from 'react';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { SacredSitesSection } from './components/SacredSitesSection';
+import { SacredSitePage } from './components/SacredSitePage';
 import { ItinerarySection } from './components/ItinerarySection';
 import { CostAndPrepSection } from './components/CostAndPrepSection';
 import { CamNangSection } from './components/CamNangSection';
+import { ArticleDetailPage } from './components/ArticleDetailPage';
 import { FaqSection } from './components/FaqSection';
 import { RegistrationSection } from './components/RegistrationSection';
 import { BookingLookupPage } from './components/BookingLookupPage';
 import { MobileStickyBar } from './components/MobileStickyBar';
 import { Footer } from './components/Footer';
 import { AdminPortalPage } from './components/admin/AdminPortalPage';
-import { FALLBACK_PUBLIC_BUNDLE } from './data/publicContentFallback';
-import { fetchPublicTourBundle, type PublicTourBundleResponse } from './lib/publicApi';
+import {
+  FALLBACK_PUBLIC_BUNDLE,
+  getFallbackArticleBySlug,
+} from './data/publicContentFallback';
+import type { ArticleEntity, DeparturePublicSummary } from './domain/entities';
+import {
+  buildArticleJsonLd,
+  buildFaqPageJsonLd,
+  buildSacredSiteJsonLd,
+  buildTouristTripJsonLd,
+  DEFAULT_OG_IMAGE_PATH,
+  getSacredSiteCodeBySlug,
+  getSacredSitePathByCode,
+  toAbsoluteSiteUrl,
+} from './domain/seo';
+import {
+  fetchPublicDepartures,
+  fetchPublicTourBundle,
+  type PublicTourBundleResponse,
+} from './lib/publicApi';
+import { applyClientSeo } from './lib/seoClient';
 
 const LARGE_TEXT_STORAGE_KEY = 'dvdp_large_text_mode_v1';
 
@@ -23,6 +44,7 @@ function parseRoute(pathname: string, search: string) {
   if (cleanPath === '/tra-cuu') {
     return {
       view: 'lookup' as const,
+      sacredSiteSlug: null,
       articleSlug: null,
       lookupCode: params.get('code')?.toUpperCase() || '',
     };
@@ -31,22 +53,39 @@ function parseRoute(pathname: string, search: string) {
   if (cleanPath === '/admin' || cleanPath.startsWith('/admin/')) {
     return {
       view: 'admin' as const,
+      sacredSiteSlug: null,
       articleSlug: null,
       lookupCode: '',
     };
   }
 
+  if (cleanPath.startsWith('/thanh-tich/')) {
+    const slug = decodeURIComponent(cleanPath.slice('/thanh-tich/'.length)).trim();
+    if (slug && getSacredSiteCodeBySlug(slug)) {
+      return {
+        view: 'sacred-site' as const,
+        sacredSiteSlug: slug,
+        articleSlug: null,
+        lookupCode: '',
+      };
+    }
+  }
+
   if (cleanPath.startsWith('/cam-nang/')) {
     const slug = decodeURIComponent(cleanPath.slice('/cam-nang/'.length)).trim();
-    return {
-      view: 'home' as const,
-      articleSlug: slug || null,
-      lookupCode: '',
-    };
+    if (slug) {
+      return {
+        view: 'article' as const,
+        sacredSiteSlug: null,
+        articleSlug: slug,
+        lookupCode: '',
+      };
+    }
   }
 
   return {
     view: 'home' as const,
+    sacredSiteSlug: null,
     articleSlug: null,
     lookupCode: '',
   };
@@ -54,13 +93,13 @@ function parseRoute(pathname: string, search: string) {
 
 export function App() {
   const [bundle, setBundle] = useState<PublicTourBundleResponse>(FALLBACK_PUBLIC_BUNDLE);
+  const [departures, setDepartures] = useState<DeparturePublicSummary[]>([]);
+  const [selectedDepartureCode, setSelectedDepartureCode] = useState<string>('DP26');
   const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname || '/');
   const [currentSearch, setCurrentSearch] = useState<string>(() => window.location.search || '');
   const [focusedSiteId, setFocusedSiteId] = useState<string | null>(null);
   const [focusedDayNumber, setFocusedDayNumber] = useState<number | null>(null);
-  const [activeArticleSlug, setActiveArticleSlug] = useState<string | null>(
-    () => parseRoute(window.location.pathname, window.location.search).articleSlug
-  );
+  const [loadedArticleForSeo, setLoadedArticleForSeo] = useState<ArticleEntity | null>(null);
 
   const [largeText, setLargeText] = useState<boolean>(() => {
     try {
@@ -84,23 +123,31 @@ export function App() {
     }
   }, [largeText]);
 
-  const refreshTourBundle = useCallback(async () => {
-    const { bundle: latest } = await fetchPublicTourBundle();
+  const refreshPublicData = useCallback(async () => {
+    const [{ bundle: latest }, latestDepartures] = await Promise.all([
+      fetchPublicTourBundle(),
+      fetchPublicDepartures(),
+    ]);
     setBundle(latest);
+    setDepartures(latestDepartures);
+    if (latestDepartures.length > 0) {
+      setSelectedDepartureCode((prev) =>
+        latestDepartures.some((d) => d.departure_code === prev)
+          ? prev
+          : (latestDepartures.find((d) => d.is_featured)?.departure_code ??
+            latestDepartures[0].departure_code)
+      );
+    }
   }, []);
 
   useEffect(() => {
-    void refreshTourBundle();
-  }, [refreshTourBundle]);
+    void refreshPublicData();
+  }, [refreshPublicData]);
 
   useEffect(() => {
     const onPopState = () => {
-      const nextPath = window.location.pathname || '/';
-      const nextSearch = window.location.search || '';
-      setCurrentPath(nextPath);
-      setCurrentSearch(nextSearch);
-      const parsed = parseRoute(nextPath, nextSearch);
-      setActiveArticleSlug(parsed.articleSlug);
+      setCurrentPath(window.location.pathname || '/');
+      setCurrentSearch(window.location.search || '');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -113,9 +160,6 @@ export function App() {
     window.history.pushState({}, '', fullUrl);
     setCurrentPath(pathnameOnly || '/');
     setCurrentSearch(searchStr);
-
-    const parsed = parseRoute(pathnameOnly || '/', searchStr);
-    setActiveArticleSlug(parsed.articleSlug);
 
     if (hash) {
       const targetId = hash.replace(/^#/, '');
@@ -131,39 +175,128 @@ export function App() {
     }
   }, []);
 
-  const handleOpenArticle = useCallback((slug: string) => {
-    setActiveArticleSlug(slug);
-    window.history.pushState({}, '', `/cam-nang/${encodeURIComponent(slug)}`);
-    setCurrentPath(`/cam-nang/${encodeURIComponent(slug)}`);
-  }, []);
+  const handleOpenArticle = useCallback(
+    (slug: string) => {
+      navigate(`/cam-nang/${encodeURIComponent(slug)}`);
+    },
+    [navigate]
+  );
 
-  const handleCloseArticle = useCallback(() => {
-    setActiveArticleSlug(null);
-    if (window.location.pathname.startsWith('/cam-nang/')) {
-      window.history.pushState({}, '', '/#cam-nang');
-      setCurrentPath('/');
-    }
-  }, []);
+  const handleSelectSiteItinerary = useCallback(
+    (siteId: string) => {
+      setFocusedDayNumber(null);
+      setFocusedSiteId(siteId);
+      if (currentPath !== '/') {
+        navigate('/', '#lich-trinh');
+      } else {
+        document.getElementById('lich-trinh')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    },
+    [currentPath, navigate]
+  );
 
-  const handleSelectSiteItinerary = useCallback((siteId: string) => {
-    setFocusedDayNumber(null);
-    setFocusedSiteId(siteId);
-    const el = document.getElementById('lich-trinh');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  const handleJumpToDay = useCallback(
+    (dayNumber: number) => {
+      setFocusedSiteId(null);
+      setFocusedDayNumber(dayNumber);
+      if (currentPath !== '/') {
+        navigate('/', '#lich-trinh');
+      } else {
+        document.getElementById('lich-trinh')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    },
+    [currentPath, navigate]
+  );
 
-  const handleJumpToDay = useCallback((dayNumber: number) => {
-    setFocusedSiteId(null);
-    setFocusedDayNumber(dayNumber);
-  }, []);
-
-  const handleJumpToSite = useCallback((siteId: string) => {
-    setFocusedSiteId(siteId);
-    const el = document.getElementById('tu-dong-tam');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  const handleJumpToSite = useCallback(
+    (siteId: string) => {
+      setFocusedSiteId(siteId);
+      if (currentPath !== '/') {
+        navigate('/', '#tu-dong-tam');
+      } else {
+        document.getElementById('tu-dong-tam')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    },
+    [currentPath, navigate]
+  );
 
   const route = parseRoute(currentPath, currentSearch);
+
+  // Sync client-side <title>, canonical, OG tags & JSON-LD structured data on SPA route transitions
+  useEffect(() => {
+    if (route.view === 'admin') return;
+    const siteOrigin = window.location.origin || 'https://duongvedatphat.org';
+    const defaultOgImage = toAbsoluteSiteUrl(DEFAULT_OG_IMAGE_PATH, siteOrigin);
+
+    if (route.view === 'sacred-site' && route.sacredSiteSlug) {
+      const code = getSacredSiteCodeBySlug(route.sacredSiteSlug);
+      const site = bundle.holy_sites.find((s) => s.code === code);
+      if (site) {
+        applyClientSeo({
+          title: `${site.name} (${site.meaning}) — Hành Hương Tứ Động Tâm | Đường Về Đất Phật`,
+          description: `${site.short_desc} Khám phá ý nghĩa tâm linh và lịch trình chiêm bái (${site.itinerary_days_label}) tại ${site.name}, ${site.location}.`,
+          canonicalUrl: `${siteOrigin}${getSacredSitePathByCode(site.code)}`,
+          ogType: 'article',
+          ogImage: toAbsoluteSiteUrl(site.image_url, siteOrigin),
+          jsonLdBlocks: [buildSacredSiteJsonLd({ site, siteUrl: siteOrigin })],
+        });
+        return;
+      }
+    }
+
+    if (route.view === 'article' && route.articleSlug) {
+      const art =
+        (loadedArticleForSeo?.slug === route.articleSlug ? loadedArticleForSeo : null) ??
+        getFallbackArticleBySlug(route.articleSlug);
+      if (art) {
+        const ogImage = art.thumbnail_url
+          ? toAbsoluteSiteUrl(art.thumbnail_url, siteOrigin)
+          : art.youtube_video_id
+            ? `https://i.ytimg.com/vi/${art.youtube_video_id}/hqdefault.jpg`
+            : defaultOgImage;
+        applyClientSeo({
+          title: `${art.title} — Cẩm Nang Hành Hương | Đường Về Đất Phật`,
+          description: art.excerpt,
+          canonicalUrl: `${siteOrigin}/cam-nang/${encodeURIComponent(art.slug)}`,
+          ogType: 'article',
+          ogImage,
+          jsonLdBlocks: [buildArticleJsonLd({ article: art, siteUrl: siteOrigin })],
+        });
+        return;
+      }
+    }
+
+    if (route.view === 'lookup') {
+      applyClientSeo({
+        title: 'Tra Cứu Phiếu Giữ Chỗ & Nộp Hồ Sơ Visa — Đường Về Đất Phật',
+        description:
+          'Tra cứu trạng thái giữ chỗ, tạo mã VietQR thanh toán đợt 1 & đợt 2, và nộp ảnh hộ chiếu/ảnh thẻ e-Visa an toàn cho đoàn hành hương Ấn Độ – Nepal.',
+        canonicalUrl: `${siteOrigin}/tra-cuu`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        jsonLdBlocks: [],
+      });
+      return;
+    }
+
+    applyClientSeo({
+      title: `Đường Về Đất Phật — ${bundle.tour.title} (${bundle.tour.solar_dates_label})`,
+      description:
+        'Chương trình hành hương 12 ngày Ấn Độ – Nepal chiêm bái Tứ Động Tâm: Bồ Đề Đạo Tràng, Vườn Lộc Uyển, Câu Thi Na và Lâm Tỳ Ni. Trọn gói 25 triệu VNĐ, đồ chay Việt Nam thanh tịnh.',
+      canonicalUrl: `${siteOrigin}/`,
+      ogType: 'website',
+      ogImage: defaultOgImage,
+      jsonLdBlocks: [
+        buildTouristTripJsonLd({
+          tour: bundle.tour,
+          holySites: bundle.holy_sites,
+          siteUrl: siteOrigin,
+          remainingSeats: bundle.remaining_seats,
+        }),
+        buildFaqPageJsonLd(bundle.faqs),
+      ],
+    });
+  }, [route.view, route.sacredSiteSlug, route.articleSlug, bundle, loadedArticleForSeo]);
 
   // Standalone /admin console — completely isolated from public header/footer/mobile sticky bar
   if (route.view === 'admin') {
@@ -174,6 +307,12 @@ export function App() {
     bundle.announcements.find((a) => a.is_pinned && a.is_published) ??
     bundle.announcements[0] ??
     null;
+
+  const activeSacredSite =
+    route.view === 'sacred-site' && route.sacredSiteSlug
+      ? bundle.holy_sites.find((s) => s.code === getSacredSiteCodeBySlug(route.sacredSiteSlug!)) ??
+        null
+      : null;
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#2A1E17] antialiased selection:bg-[#C9963B]/25 selection:text-[#551917]">
@@ -189,6 +328,24 @@ export function App() {
           <BookingLookupPage
             initialCode={route.lookupCode}
             onNavigateHome={() => navigate('/', '#top')}
+          />
+        ) : route.view === 'sacred-site' && activeSacredSite ? (
+          <SacredSitePage
+            site={activeSacredSite}
+            allSites={bundle.holy_sites}
+            itineraryDays={bundle.itinerary_days}
+            articles={bundle.articles}
+            onNavigate={navigate}
+            onJumpToSiteItinerary={handleSelectSiteItinerary}
+          />
+        ) : route.view === 'article' && route.articleSlug ? (
+          <ArticleDetailPage
+            slug={route.articleSlug}
+            holySites={bundle.holy_sites}
+            allArticles={bundle.articles}
+            onNavigate={navigate}
+            onJumpToDay={handleJumpToDay}
+            onArticleLoaded={setLoadedArticleForSeo}
           />
         ) : (
           <>
@@ -206,6 +363,7 @@ export function App() {
               articles={bundle.articles}
               onSelectSiteItinerary={handleSelectSiteItinerary}
               onOpenArticle={handleOpenArticle}
+              onOpenSacredSitePage={(path) => navigate(path)}
             />
 
             <ItinerarySection
@@ -227,9 +385,9 @@ export function App() {
             <CamNangSection
               holySites={bundle.holy_sites}
               articles={bundle.articles}
-              activeArticleSlug={activeArticleSlug}
+              activeArticleSlug={null}
               onOpenArticle={handleOpenArticle}
-              onCloseArticle={handleCloseArticle}
+              onCloseArticle={() => undefined}
               onJumpToDay={handleJumpToDay}
               onJumpToSite={handleJumpToSite}
             />
@@ -238,11 +396,14 @@ export function App() {
 
             <RegistrationSection
               tour={bundle.tour}
+              departures={departures}
+              selectedDepartureCode={selectedDepartureCode}
+              onSelectDepartureCode={setSelectedDepartureCode}
               remainingSeats={bundle.remaining_seats}
               phase2DeadlineDate={bundle.phase2_deadline_date}
               turnstileSiteKey={bundle.turnstile_site_key}
               onBookingCreated={() => {
-                void refreshTourBundle();
+                void refreshPublicData();
               }}
               onNavigateLookup={(code) =>
                 navigate(code ? `/tra-cuu?code=${encodeURIComponent(code)}` : '/tra-cuu')

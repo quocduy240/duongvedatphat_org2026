@@ -6,12 +6,16 @@ import type {
   AuditLogEntity,
   BookingEntity,
   BookingStatus,
+  CrmContactsOverview,
   DashboardSummary,
+  DeparturePublicSummary,
+  DepartureStatus,
   FaqEntity,
   PaymentEntity,
   PaymentWebhookEventEntity,
   PilgrimDocumentEntity,
   PilgrimEntity,
+  TourTemplateEntity,
   VietQrResult,
   VisaStatus,
 } from '../domain/entities';
@@ -459,3 +463,71 @@ export function createAdminUser(payload: {
 export function listAuditLogs(limit = 100): Promise<AuditLogEntity[]> {
   return adminFetchJson<AuditLogEntity[]>(`/api/v1/admin/audit-logs?limit=${limit}`);
 }
+
+// Multi-Departure & CRM (Batch B — Module C)
+export function listAdminDepartures(): Promise<{
+  templates: TourTemplateEntity[];
+  departures: DeparturePublicSummary[];
+}> {
+  return adminFetchJson('/api/v1/admin/departures');
+}
+
+export function cloneAdminDeparture(
+  sourceId: string,
+  payload: {
+    departure_code: string;
+    start_date_solar: string;
+    end_date_solar: string;
+    date_lunar_label?: string;
+    price_vnd?: number;
+    deposit_1_vnd?: number;
+    deposit_2_vnd?: number;
+    max_seats?: number;
+    status?: DepartureStatus;
+    contact_name?: string;
+    contact_phone?: string;
+    is_featured?: boolean;
+  }
+): Promise<DeparturePublicSummary> {
+  return adminFetchJson<DeparturePublicSummary>(
+    `/api/v1/admin/departures/${encodeURIComponent(sourceId)}/clone`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateAdminDeparture(
+  id: string,
+  patch: {
+    start_date_solar?: string;
+    end_date_solar?: string;
+    date_lunar_label?: string;
+    price_vnd?: number;
+    deposit_1_vnd?: number;
+    deposit_2_vnd?: number;
+    max_seats?: number;
+    status?: DepartureStatus;
+    contact_name?: string;
+    contact_phone?: string;
+    is_featured?: boolean;
+  }
+): Promise<void> {
+  await adminFetchJson<undefined>(`/api/v1/admin/departures/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+
+export function listAdminCrmContacts(params?: {
+  q?: string;
+  returning?: boolean;
+}): Promise<CrmContactsOverview> {
+  const qs = new URLSearchParams();
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
+  if (params?.returning) qs.set('returning', '1');
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return adminFetchJson<CrmContactsOverview>(`/api/v1/admin/crm/contacts${suffix}`);
+}
+

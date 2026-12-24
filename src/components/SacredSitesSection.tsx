@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ArrowRight, BookOpen, MapPin, PlayCircle, X } from 'lucide-react';
 import type { HolySiteEntity } from '../domain/entities';
+import { getSacredSitePathByCode } from '../domain/seo';
 import { ROUTE_STOPS, SITE_INFO } from '../data/pilgrimageData';
 import { FALLBACK_PUBLIC_BUNDLE } from '../data/publicContentFallback';
 import type { PublicArticleSummary } from '../lib/publicApi';
@@ -11,6 +12,7 @@ interface SacredSitesSectionProps {
   articles: PublicArticleSummary[];
   onSelectSiteItinerary: (siteCode: string) => void;
   onOpenArticle: (slug: string) => void;
+  onOpenSacredSitePage?: (path: string) => void;
 }
 
 export function SacredSitesSection({
@@ -18,6 +20,7 @@ export function SacredSitesSection({
   articles,
   onSelectSiteItinerary,
   onOpenArticle,
+  onOpenSacredSitePage,
 }: SacredSitesSectionProps) {
   const sites = holySites.length > 0 ? holySites : FALLBACK_PUBLIC_BUNDLE.holy_sites;
   const [activeSite, setActiveSite] = useState<HolySiteEntity | null>(null);
@@ -92,7 +95,18 @@ export function SacredSitesSection({
                 <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
                   <div>
                     <h3 className="font-serif text-2xl sm:text-[1.75rem] font-semibold text-[#2A1E17] leading-snug">
-                      {site.name}
+                      <a
+                        href={getSacredSitePathByCode(site.code)}
+                        onClick={(e) => {
+                          if (onOpenSacredSitePage) {
+                            e.preventDefault();
+                            onOpenSacredSitePage(getSacredSitePathByCode(site.code));
+                          }
+                        }}
+                        className="hover:text-[#6E2220] transition-colors"
+                      >
+                        {site.name}
+                      </a>
                     </h3>
                     <p className="mt-2.5 text-sm sm:text-[15px] leading-relaxed text-[#57473D]">
                       {site.short_desc}
@@ -104,14 +118,28 @@ export function SacredSitesSection({
                       Lịch viếng: {site.itinerary_days_label}
                       {siteArticlesCount > 0 ? ` · ${siteArticlesCount} tư liệu` : ''}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSite(site)}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] py-1.5 text-sm font-medium text-[#6E2220] hover:text-[#965310] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
-                    >
-                      <span>Chi tiết thánh tích</span>
-                      <ArrowRight className="w-4 h-4 shrink-0" />
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSite(site)}
+                        className="min-h-[40px] py-1.5 text-xs font-medium text-[#7A6A5F] hover:text-[#2A1E17] transition-colors whitespace-nowrap"
+                      >
+                        Xem nhanh
+                      </button>
+                      <a
+                        href={getSacredSitePathByCode(site.code)}
+                        onClick={(e) => {
+                          if (onOpenSacredSitePage) {
+                            e.preventDefault();
+                            onOpenSacredSitePage(getSacredSitePathByCode(site.code));
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] py-1.5 text-sm font-medium text-[#6E2220] hover:text-[#965310] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
+                      >
+                        <span>Chi tiết thánh tích</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" />
+                      </a>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -269,13 +297,20 @@ export function SacredSitesSection({
               )}
 
               <div className="mt-7 pt-5 border-t border-[#E4D9C8] flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setActiveSite(null)}
-                  className="px-4 py-2.5 min-h-[44px] rounded-md border border-[#E4D9C8] text-sm font-medium text-[#57473D] hover:bg-[#F2EBE0] transition-colors whitespace-nowrap"
+                <a
+                  href={getSacredSitePathByCode(activeSite.code)}
+                  onClick={(e) => {
+                    if (onOpenSacredSitePage) {
+                      e.preventDefault();
+                      const path = getSacredSitePathByCode(activeSite.code);
+                      setActiveSite(null);
+                      onOpenSacredSitePage(path);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] rounded-md border border-[#E4D9C8] text-sm font-medium text-[#2A1E17] hover:bg-[#F2EBE0] transition-colors whitespace-nowrap"
                 >
-                  Đóng lại
-                </button>
+                  Mở trang riêng về {activeSite.name}
+                </a>
                 <button
                   type="button"
                   onClick={() => {

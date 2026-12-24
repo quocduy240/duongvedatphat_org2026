@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { Check, FileText, Loader2, Mail } from 'lucide-react';
-import { SITE_INFO } from '../data/pilgrimageData';
 import {
   ApiClientError,
   subscribeScheduleEmail,
@@ -9,14 +8,14 @@ import {
 
 interface ScheduleSubscribeSectionProps {
   solarDatesLabel: string;
-  pdfUrl: string;
+  onOpenPdf?: () => void;
 }
 
 const SUBSCRIBED_STORAGE_KEY = 'dvdp_schedule_subscribed_email_v1';
 
 export function ScheduleSubscribeSection({
   solarDatesLabel,
-  pdfUrl,
+  onOpenPdf,
 }: ScheduleSubscribeSectionProps) {
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
@@ -143,9 +142,13 @@ export function ScheduleSubscribeSection({
 
                   <div className="mt-5 flex flex-wrap items-center gap-3">
                     <a
-                      href={pdfUrl || SITE_INFO.pdfUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href="/lich-trinh-pdf"
+                      onClick={(e) => {
+                        if (onOpenPdf) {
+                          e.preventDefault();
+                          onOpenPdf();
+                        }
+                      }}
                       className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] transition-colors whitespace-nowrap"
                     >
                       <FileText className="w-4 h-4 shrink-0" />

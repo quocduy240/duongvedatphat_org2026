@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Check, Minus, RotateCcw, ShieldCheck } from 'lucide-react';
-import type { TourEntity } from '../domain/entities';
+import type { ItineraryMetaEntity, TourEntity } from '../domain/entities';
 import {
   DEFAULT_CHECKLIST,
   PACKAGE_INCLUSIONS,
@@ -19,11 +19,13 @@ const CHECKLIST_STORAGE_KEY = 'dvdp_pilgrimage_checklist_v1';
 
 interface CostAndPrepSectionProps {
   tour: TourEntity;
+  itineraryMeta?: ItineraryMetaEntity;
   phase2DeadlineDate: string;
 }
 
 export function CostAndPrepSection({
   tour,
+  itineraryMeta,
   phase2DeadlineDate,
 }: CostAndPrepSectionProps) {
   const [checkedIds, setCheckedIds] = useState<string[]>(() => {
@@ -225,9 +227,16 @@ export function CostAndPrepSection({
             {/* Left Column: 4 Core Rules + Passport & Baggage Reminder Card to Balance Vertical Rhythm */}
             <div className="lg:col-span-6 flex flex-col justify-between gap-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                {PREPARATION_GUIDES.map((guide) => (
+                {(itineraryMeta && itineraryMeta.prep_notes.length > 0
+                  ? itineraryMeta.prep_notes.map((n, idx) => ({
+                      number: String(idx + 1).padStart(2, '0'),
+                      title: n.title,
+                      description: n.detail,
+                    }))
+                  : PREPARATION_GUIDES
+                ).map((guide) => (
                   <div
-                    key={guide.number}
+                    key={`${guide.number}-${guide.title}`}
                     className="p-5 rounded-lg bg-[#FAF7F2] border border-[#E4D9C8] flex flex-col"
                   >
                     <span className="text-xs font-medium text-[#965310] tabular-nums">

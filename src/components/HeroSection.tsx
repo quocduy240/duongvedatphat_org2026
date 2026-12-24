@@ -1,16 +1,18 @@
 import { ArrowDownRight, Check, FileText, Phone, Search } from 'lucide-react';
-import type { AnnouncementEntity, TourEntity } from '../domain/entities';
+import type { AnnouncementEntity, ItineraryMetaEntity, TourEntity } from '../domain/entities';
 import { OVERVIEW_PILLARS, SITE_INFO } from '../data/pilgrimageData';
 import { formatVnd } from '../lib/publicApi';
 import { ResilientImage } from './BuddhistMotifs';
 
 interface HeroSectionProps {
   tour: TourEntity;
+  itineraryMeta?: ItineraryMetaEntity;
   remainingSeats: number;
   pinnedAnnouncement: AnnouncementEntity | null;
   largeText: boolean;
   onToggleLargeText: (enabled: boolean) => void;
   onNavigateLookup: () => void;
+  onOpenPdf?: () => void;
 }
 
 const TRUST_SIGNALS = [
@@ -21,12 +23,19 @@ const TRUST_SIGNALS = [
 
 export function HeroSection({
   tour,
+  itineraryMeta,
   remainingSeats,
   pinnedAnnouncement,
   largeText,
   onToggleLargeText,
   onNavigateLookup,
+  onOpenPdf,
 }: HeroSectionProps) {
+  const programLabel = itineraryMeta?.program_badge || SITE_INFO.programTitle;
+  const openingVow = itineraryMeta?.opening_vow || SITE_INFO.openingVow;
+  const pillars =
+    itineraryMeta && itineraryMeta.pillars.length > 0 ? itineraryMeta.pillars : OVERVIEW_PILLARS;
+  const phoneRaw = tour.coordinator_phone.replace(/[^\d+]/g, '') || SITE_INFO.coordinatorPhoneRaw;
   return (
     <section id="top" className="pt-5 pb-14 sm:pt-8 sm:pb-20 lg:pt-10 lg:pb-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -103,7 +112,7 @@ export function HeroSection({
           <div className="lg:col-span-6 flex flex-col justify-between">
             <div>
               <p className="text-xs sm:text-sm font-medium tracking-wide text-[#965310] flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>{SITE_INFO.programTitle}</span>
+                <span>{programLabel}</span>
                 <span aria-hidden="true" className="text-[#C9963B]">
                   ·
                 </span>
@@ -136,7 +145,7 @@ export function HeroSection({
 
               {/* Opening Vow Pull Quote */}
               <blockquote className="mt-6 py-5 border-y border-[#E4D9C8] font-serif italic text-lg sm:text-xl leading-relaxed text-[#3F2F26]">
-                {SITE_INFO.openingVow}
+                {openingVow}
               </blockquote>
             </div>
 
@@ -153,9 +162,13 @@ export function HeroSection({
 
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                   <a
-                    href={tour.pdf_url || SITE_INFO.pdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href="/lich-trinh-pdf"
+                    onClick={(e) => {
+                      if (onOpenPdf) {
+                        e.preventDefault();
+                        onOpenPdf();
+                      }
+                    }}
                     className="inline-flex items-center gap-2 py-2.5 min-h-[44px] text-sm font-medium text-[#6E2220] hover:text-[#965310] underline underline-offset-4 decoration-[#C9963B]/70 transition-colors whitespace-nowrap"
                   >
                     <FileText className="w-4 h-4 shrink-0" />
@@ -163,7 +176,7 @@ export function HeroSection({
                   </a>
 
                   <a
-                    href={`tel:${SITE_INFO.coordinatorPhoneRaw}`}
+                    href={`tel:${phoneRaw}`}
                     className="inline-flex items-center gap-2 py-2.5 min-h-[44px] text-sm font-medium text-[#57473D] hover:text-[#2A1E17] transition-colors whitespace-nowrap tabular-nums"
                   >
                     <Phone className="w-4 h-4 text-[#B86B1A] shrink-0" />
@@ -225,15 +238,15 @@ export function HeroSection({
         {/* Full-Width 4-Column Operational Summary Strip */}
         <div className="mt-12 sm:mt-16 pt-8 border-t border-[#E4D9C8]">
           <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
-            {OVERVIEW_PILLARS.map((pillar, idx) => (
+            {pillars.slice(0, 4).map((pillar, idx) => (
               <div
-                key={pillar.value}
+                key={`${pillar.value}-${idx}`}
                 className={`${
                   idx > 0 ? 'lg:border-l lg:border-[#E4D9C8] lg:pl-7' : ''
                 } flex flex-col`}
               >
                 <dt className="text-xs font-medium text-[#965310] tracking-wide">
-                  0{idx + 1}. {pillar.title}
+                  0{idx + 1}. {pillar.title || pillar.value}
                 </dt>
                 <dd className="mt-1.5 font-serif text-2xl sm:text-3xl font-semibold text-[#2A1E17] tabular-nums">
                   {pillar.value}

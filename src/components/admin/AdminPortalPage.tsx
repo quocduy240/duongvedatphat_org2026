@@ -11,6 +11,7 @@ import {
   Loader2,
   LogOut,
   Mail,
+  Map,
   Menu,
   RefreshCw,
   Shield,
@@ -33,6 +34,7 @@ import { AdminCmsTab } from './AdminCmsTab';
 import { AdminCrmTab } from './AdminCrmTab';
 import { AdminDeparturesTab } from './AdminDeparturesTab';
 import { AdminGoogleSheetsTab } from './AdminGoogleSheetsTab';
+import { AdminItineraryTab } from './AdminItineraryTab';
 import { AdminSubscribersTab } from './AdminSubscribersTab';
 import { AdminSuperUsersTab } from './AdminSuperUsersTab';
 import { AdminWebhooksTab } from './AdminWebhooksTab';
@@ -40,6 +42,7 @@ import { AdminWebhooksTab } from './AdminWebhooksTab';
 type AdminTabId =
   | 'dashboard'
   | 'departures'
+  | 'itinerary'
   | 'bookings'
   | 'crm'
   | 'subscribers'
@@ -152,6 +155,7 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
   }> = [
     { id: 'dashboard', label: 'Tổng quan đoàn', icon: LayoutDashboard },
     { id: 'departures', label: 'Các đợt khởi hành', icon: CalendarRange },
+    { id: 'itinerary', label: 'Lịch trình & PDF', icon: Map },
     { id: 'bookings', label: 'Phiếu giữ chỗ & Visa', icon: ClipboardList },
     { id: 'crm', label: 'Khách hàng CRM', icon: Users },
     { id: 'subscribers', label: 'Email nhận lịch trình', icon: Mail },
@@ -448,6 +452,13 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
                         </button>
                         <button
                           type="button"
+                          onClick={() => setActiveTab('itinerary')}
+                          className="px-4 py-2 min-h-[40px] rounded-md border border-[#DFB262] bg-[#FAF7F2] text-xs font-medium text-[#6E2220] hover:bg-[#F2EBE0]"
+                        >
+                          Soạn Lịch trình &amp; Bản PDF
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setActiveTab('cms')}
                           className="px-4 py-2 min-h-[40px] rounded-md border border-[#E4D9C8] text-xs font-medium text-[#2A1E17] hover:bg-[#FAF7F2]"
                         >
@@ -467,6 +478,10 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
 
           {activeTab === 'departures' && (
             <AdminDeparturesTab onDataMutated={() => void loadSummary()} />
+          )}
+
+          {activeTab === 'itinerary' && (
+            <AdminItineraryTab onDataMutated={() => void loadSummary()} />
           )}
 
           {activeTab === 'bookings' && (

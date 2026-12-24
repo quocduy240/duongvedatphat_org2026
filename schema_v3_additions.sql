@@ -91,3 +91,15 @@ CREATE INDEX IF NOT EXISTS idx_departures_status ON departures(status, start_dat
 CREATE INDEX IF NOT EXISTS idx_webhook_tx ON payment_webhook_events(external_tx_id);
 CREATE INDEX IF NOT EXISTS idx_funnel_event_time ON funnel_events(event_name, created_at);
 CREATE INDEX IF NOT EXISTS idx_subscribers_status ON schedule_subscribers(status, subscribed_at);
+CREATE TABLE IF NOT EXISTS tour_itinerary_meta (
+  tour_id TEXT PRIMARY KEY,
+  program_badge TEXT NOT NULL DEFAULT '',
+  route_summary TEXT NOT NULL DEFAULT '',
+  opening_vow TEXT NOT NULL DEFAULT '',
+  closing_vow TEXT NOT NULL DEFAULT '',
+  pillars_json TEXT NOT NULL DEFAULT '[]',
+  prep_notes_json TEXT NOT NULL DEFAULT '[]',
+  day_photos_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+);

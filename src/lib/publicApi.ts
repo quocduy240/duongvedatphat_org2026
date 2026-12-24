@@ -8,6 +8,7 @@ import type {
   FaqEntity,
   HolySiteEntity,
   ItineraryDayEntity,
+  ItineraryMetaEntity,
   PaymentStatus,
   RoomPreference,
   TourEntity,
@@ -29,6 +30,7 @@ export interface PublicTourBundleResponse {
   phase2_deadline_date: string;
   holy_sites: HolySiteEntity[];
   itinerary_days: ItineraryDayEntity[];
+  itinerary_meta: ItineraryMetaEntity;
   announcements: AnnouncementEntity[];
   faqs: FaqEntity[];
   articles: PublicArticleSummary[];

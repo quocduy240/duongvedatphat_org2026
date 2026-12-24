@@ -71,6 +71,34 @@ export interface ItineraryDayEntity {
   highlight_site_code: string | null;
 }
 
+export interface ItineraryPillarItem {
+  value: string;
+  title: string;
+  detail: string;
+}
+
+export interface ItineraryPrepNoteItem {
+  title: string;
+  detail: string;
+}
+
+export interface ItineraryDayPhotoItem {
+  image_url: string;
+  caption: string;
+}
+
+export interface ItineraryMetaEntity {
+  tour_id: string;
+  program_badge: string;
+  route_summary: string;
+  opening_vow: string;
+  closing_vow: string;
+  pillars: ItineraryPillarItem[];
+  prep_notes: ItineraryPrepNoteItem[];
+  day_photos: Record<string, ItineraryDayPhotoItem[]>;
+  updated_at: string;
+}
+
 export interface BookingEntity {
   id: string;
   tour_id: string;

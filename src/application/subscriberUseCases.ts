@@ -190,11 +190,7 @@ export class SubscriberUseCases {
 
           const unsubscribeUrl = `${this.siteBaseUrl}/api/v1/public/subscribers/unsubscribe?token=${encodeURIComponent(subscriber.unsubscribe_token)}`;
           const itineraryUrl = `${this.siteBaseUrl}/#lich-trinh`;
-          const pdfUrl = toSafeAbsoluteLink(
-            tour?.pdf_url,
-            this.siteBaseUrl,
-            '/api/v1/public/media/brochure/Hanh_Huong_An_Do_Nepal_12N_Infographic.pdf'
-          );
+          const pdfUrl = `${this.siteBaseUrl}/lich-trinh-pdf`;
 
           const res = await this.emailService.sendScheduleWelcomeEmail!({
             toEmail: subscriber.email,

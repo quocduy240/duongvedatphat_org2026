@@ -5,9 +5,11 @@ import type {
   FaqEntity,
   HolySiteEntity,
   ItineraryDayEntity,
+  ItineraryMetaEntity,
   RoomPreference,
   TourEntity,
 } from '../domain/entities';
+import { buildDefaultItineraryMeta } from '../domain/itineraryDefaults';
 import type {
   BookingRepository,
   CachePort,
@@ -47,6 +49,7 @@ export interface PublicTourBundle {
   phase2_deadline_date: string;
   holy_sites: HolySiteEntity[];
   itinerary_days: ItineraryDayEntity[];
+  itinerary_meta: ItineraryMetaEntity;
   announcements: AnnouncementEntity[];
   faqs: FaqEntity[];
   articles: Array<Omit<ArticleEntity, 'content_markdown'>>;
@@ -93,7 +96,7 @@ export class PublicUseCases {
       throw new DomainError('Chưa khởi tạo dữ liệu tour hành hương.', 404);
     }
 
-    const [seatUsage, holySites, itineraryDays, announcements, faqs, articles] =
+    const [seatUsage, holySites, itineraryDays, announcements, faqs, articles, storedMeta] =
       await Promise.all([
         this.bookingRepo.getSeatUsageByTour(tour.id),
         this.tourRepo.getHolySites(tour.id),
@@ -101,6 +104,9 @@ export class PublicUseCases {
         this.contentRepo.listAnnouncements(true),
         this.contentRepo.listFaqs(true),
         this.contentRepo.listArticles(true),
+        typeof this.tourRepo.getItineraryMeta === 'function'
+          ? this.tourRepo.getItineraryMeta(tour.id).catch(() => null)
+          : Promise.resolve(null),
       ]);
 
     const { bookedSeats, remainingSeats } = calculateRemainingSeats(tour.max_seats, seatUsage);
@@ -108,6 +114,24 @@ export class PublicUseCases {
       tour.departure_date,
       tour.phase2_deadline_days_before
     );
+    const defaultMeta = buildDefaultItineraryMeta(tour.id);
+    const itineraryMeta: ItineraryMetaEntity = storedMeta
+      ? {
+          ...defaultMeta,
+          ...storedMeta,
+          program_badge: storedMeta.program_badge || defaultMeta.program_badge,
+          route_summary: storedMeta.route_summary || defaultMeta.route_summary,
+          opening_vow: storedMeta.opening_vow || defaultMeta.opening_vow,
+          closing_vow: storedMeta.closing_vow || defaultMeta.closing_vow,
+          pillars: storedMeta.pillars.length > 0 ? storedMeta.pillars : defaultMeta.pillars,
+          prep_notes:
+            storedMeta.prep_notes.length > 0 ? storedMeta.prep_notes : defaultMeta.prep_notes,
+          day_photos:
+            Object.keys(storedMeta.day_photos).length > 0
+              ? storedMeta.day_photos
+              : defaultMeta.day_photos,
+        }
+      : defaultMeta;
 
     const bundle: PublicTourBundle = {
       tour,
@@ -116,6 +140,7 @@ export class PublicUseCases {
       phase2_deadline_date: phase2Deadline,
       holy_sites: holySites,
       itinerary_days: itineraryDays,
+      itinerary_meta: itineraryMeta,
       announcements,
       faqs,
       articles: articles.map(({ content_markdown: _omitted, ...summary }) => summary),

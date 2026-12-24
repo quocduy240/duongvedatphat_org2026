@@ -1,12 +1,19 @@
+import type { TourEntity } from '../domain/entities';
 import { LotusMark } from './BuddhistMotifs';
 import { SITE_INFO } from '../data/pilgrimageData';
 
 interface FooterProps {
-  pdfUrl: string;
+  tour?: TourEntity;
   onNavigate: (path: string, hash?: string) => void;
 }
 
-export function Footer({ pdfUrl, onNavigate }: FooterProps) {
+export function Footer({ tour, onNavigate }: FooterProps) {
+  const coordinatorName = tour?.coordinator_name || SITE_INFO.coordinatorName;
+  const coordinatorPhoneDisplay = tour?.coordinator_phone || SITE_INFO.coordinatorPhoneDisplay;
+  const coordinatorPhoneRaw =
+    coordinatorPhoneDisplay.replace(/[^\d+]/g, '') || SITE_INFO.coordinatorPhoneRaw;
+  const solarDates = tour?.solar_dates_label || SITE_INFO.solarDates;
+
   const handleLink = (e: React.MouseEvent<HTMLAnchorElement>, path: string, hash?: string) => {
     e.preventDefault();
     onNavigate(path, hash);
@@ -27,8 +34,8 @@ export function Footer({ pdfUrl, onNavigate }: FooterProps) {
               <span>{SITE_INFO.brandName}</span>
             </a>
             <p className="mt-3 text-sm leading-relaxed text-[#E7DAC9] max-w-md">
-              Cổng thông tin chính thức hành trình tâm linh 12 ngày trở về Đất Phật Ấn Độ – Nepal,
-              chiêm bái Tứ Động Tâm ({SITE_INFO.solarDates}).
+              Cổng thông tin chính thức hành trình tâm linh trở về Đất Phật Ấn Độ – Nepal,
+              chiêm bái Tứ Động Tâm ({solarDates}).
             </p>
             <p className="mt-3 text-xs tracking-wide text-[#DFB262]">
               Tên miền chính thức: {SITE_INFO.domain}
@@ -106,9 +113,8 @@ export function Footer({ pdfUrl, onNavigate }: FooterProps) {
               </li>
               <li>
                 <a
-                  href={pdfUrl || SITE_INFO.pdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="/lich-trinh-pdf"
+                  onClick={(e) => handleLink(e, '/lich-trinh-pdf')}
                   className="hover:text-white transition-colors"
                 >
                   Tải lịch trình (PDF)
@@ -123,11 +129,11 @@ export function Footer({ pdfUrl, onNavigate }: FooterProps) {
               Chỉ dẫn &amp; hỗ trợ đồng đạo
             </h3>
             <p className="mt-3 text-sm text-[#FAF7F2] font-medium">
-              Phụ trách: {SITE_INFO.coordinatorName}
+              Phụ trách: {coordinatorName}
             </p>
             <p className="mt-1 text-base font-semibold text-[#DFB262] tabular-nums">
-              <a href={`tel:${SITE_INFO.coordinatorPhoneRaw}`} className="hover:underline">
-                {SITE_INFO.coordinatorPhoneDisplay}
+              <a href={`tel:${coordinatorPhoneRaw}`} className="hover:underline">
+                {coordinatorPhoneDisplay}
               </a>
             </p>
             <p className="mt-1.5 text-xs text-[#E7DAC9]/85 leading-relaxed">
@@ -182,7 +188,7 @@ export function Footer({ pdfUrl, onNavigate }: FooterProps) {
         <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#E7DAC9]/75">
           <p>© 2026 {SITE_INFO.brandName} · {SITE_INFO.domain}</p>
           <span className="tabular-nums">
-            Hành trình Ấn Độ – Nepal ({SITE_INFO.solarDates})
+            Hành trình Ấn Độ – Nepal ({solarDates})
           </span>
         </div>
       </div>

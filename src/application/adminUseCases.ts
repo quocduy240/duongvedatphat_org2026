@@ -6,8 +6,14 @@ import type {
   BookingStatus,
   DashboardSummary,
   FaqEntity,
+  ItineraryDayEntity,
+  ItineraryDayPhotoItem,
+  ItineraryMetaEntity,
+  ItineraryPillarItem,
+  ItineraryPrepNoteItem,
   VisaStatus,
 } from '../domain/entities';
+import { buildDefaultItineraryMeta } from '../domain/itineraryDefaults';
 import type {
   AdminRepository,
   BookingRepository,
@@ -1146,10 +1152,346 @@ export class AdminUseCases {
     ]);
   }
 
+  private sanitizeItineraryEvents(
+    rawEvents: Array<{ time?: string; activity?: string }> | undefined
+  ): Array<{ time: string; activity: string }> {
+    if (!Array.isArray(rawEvents)) return [];
+    return rawEvents
+      .map((ev) => ({
+        time: String(ev?.time ?? '').trim().slice(0, 24),
+        activity: String(ev?.activity ?? '').trim().slice(0, 1200),
+      }))
+      .filter((ev) => ev.time.length > 0 || ev.activity.length > 0)
+      .slice(0, 40);
+  }
+
+  private sanitizeDayPhotosMap(
+    raw: Record<string, Array<{ image_url?: string; caption?: string }>> | undefined
+  ): Record<string, ItineraryDayPhotoItem[]> {
+    const out: Record<string, ItineraryDayPhotoItem[]> = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [dayKey, list] of Object.entries(raw)) {
+      const cleanKey = dayKey.trim().slice(0, 64);
+      if (!cleanKey || !Array.isArray(list)) continue;
+      const safeItems: ItineraryDayPhotoItem[] = [];
+      for (const item of list.slice(0, 3)) {
+        const url = String(item?.image_url ?? '').trim();
+        if (!url || !isSafePublicUrl(url)) continue;
+        safeItems.push({
+          image_url: url.slice(0, 500),
+          caption: String(item?.caption ?? '').trim().slice(0, 160),
+        });
+      }
+      if (safeItems.length > 0) {
+        out[cleanKey] = safeItems;
+      }
+    }
+    return out;
+  }
+
+  async getAdminItineraryWorkspace() {
+    const tour = await this.tourRepo.getPrimaryTour();
+    if (!tour) throw new DomainError('Chưa khởi tạo dữ liệu tour hành hương.', 404);
+
+    const [holySites, itineraryDays, storedMeta] = await Promise.all([
+      this.tourRepo.getHolySites(tour.id),
+      this.tourRepo.getItineraryDays(tour.id),
+      typeof this.tourRepo.getItineraryMeta === 'function'
+        ? this.tourRepo.getItineraryMeta(tour.id).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const defaultMeta = buildDefaultItineraryMeta(tour.id);
+    const itineraryMeta: ItineraryMetaEntity = storedMeta
+      ? {
+          ...defaultMeta,
+          ...storedMeta,
+          program_badge: storedMeta.program_badge || defaultMeta.program_badge,
+          route_summary: storedMeta.route_summary || defaultMeta.route_summary,
+          opening_vow: storedMeta.opening_vow || defaultMeta.opening_vow,
+          closing_vow: storedMeta.closing_vow || defaultMeta.closing_vow,
+          pillars: storedMeta.pillars.length > 0 ? storedMeta.pillars : defaultMeta.pillars,
+          prep_notes:
+            storedMeta.prep_notes.length > 0 ? storedMeta.prep_notes : defaultMeta.prep_notes,
+          day_photos:
+            Object.keys(storedMeta.day_photos).length > 0
+              ? storedMeta.day_photos
+              : defaultMeta.day_photos,
+        }
+      : defaultMeta;
+
+    return {
+      tour,
+      holy_sites: holySites,
+      itinerary_days: itineraryDays,
+      itinerary_meta: itineraryMeta,
+    };
+  }
+
+  async saveItineraryOverviewAndMeta(
+    admin: AdminJwtPayload,
+    input: {
+      title?: string;
+      subtitle?: string;
+      solar_dates_label?: string;
+      lunar_dates_label?: string;
+      gathering_note?: string;
+      price_vnd?: number;
+      deposit_phase1_vnd?: number;
+      deposit_phase2_vnd?: number;
+      phase2_deadline_days_before?: number;
+      coordinator_name?: string;
+      coordinator_phone?: string;
+      inclusions?: string[];
+      exclusions?: string[];
+      program_badge?: string;
+      route_summary?: string;
+      opening_vow?: string;
+      closing_vow?: string;
+      pillars?: ItineraryPillarItem[];
+      prep_notes?: ItineraryPrepNoteItem[];
+      day_photos?: Record<string, ItineraryDayPhotoItem[]>;
+    },
+    remoteIp: string | null
+  ) {
+    const tour = await this.tourRepo.getPrimaryTour();
+    if (!tour) throw new DomainError('Chưa khởi tạo dữ liệu tour hành hương.', 404);
+
+    const existingMeta =
+      (typeof this.tourRepo.getItineraryMeta === 'function'
+        ? await this.tourRepo.getItineraryMeta(tour.id).catch(() => null)
+        : null) ?? buildDefaultItineraryMeta(tour.id);
+
+    const cleanPrice =
+      input.price_vnd !== undefined ? Math.max(0, Math.round(Number(input.price_vnd))) : undefined;
+    const cleanDep1 =
+      input.deposit_phase1_vnd !== undefined
+        ? Math.max(0, Math.round(Number(input.deposit_phase1_vnd)))
+        : undefined;
+    const cleanDep2 =
+      input.deposit_phase2_vnd !== undefined
+        ? Math.max(0, Math.round(Number(input.deposit_phase2_vnd)))
+        : undefined;
+    const cleanDeadlineDays =
+      input.phase2_deadline_days_before !== undefined
+        ? Math.max(1, Math.min(180, Math.round(Number(input.phase2_deadline_days_before))))
+        : undefined;
+
+    if (typeof this.tourRepo.updateTourItineraryDetails === 'function') {
+      await this.tourRepo.updateTourItineraryDetails(tour.id, {
+        title: input.title !== undefined ? String(input.title).trim().slice(0, 160) || tour.title : undefined,
+        subtitle:
+          input.subtitle !== undefined ? String(input.subtitle).trim().slice(0, 180) || tour.subtitle : undefined,
+        solar_dates_label:
+          input.solar_dates_label !== undefined
+            ? String(input.solar_dates_label).trim().slice(0, 80) || tour.solar_dates_label
+            : undefined,
+        lunar_dates_label:
+          input.lunar_dates_label !== undefined
+            ? String(input.lunar_dates_label).trim().slice(0, 80) || tour.lunar_dates_label
+            : undefined,
+        gathering_note:
+          input.gathering_note !== undefined
+            ? String(input.gathering_note).trim().slice(0, 200)
+            : undefined,
+        price_vnd: cleanPrice,
+        deposit_phase1_vnd: cleanDep1,
+        deposit_phase2_vnd: cleanDep2,
+        phase2_deadline_days_before: cleanDeadlineDays,
+        coordinator_name:
+          input.coordinator_name !== undefined
+            ? String(input.coordinator_name).trim().slice(0, 80) || tour.coordinator_name
+            : undefined,
+        coordinator_phone:
+          input.coordinator_phone !== undefined
+            ? String(input.coordinator_phone).trim().slice(0, 40) || tour.coordinator_phone
+            : undefined,
+        inclusions: Array.isArray(input.inclusions)
+          ? input.inclusions.map((s) => String(s ?? '').trim().slice(0, 240)).filter(Boolean).slice(0, 30)
+          : undefined,
+        exclusions: Array.isArray(input.exclusions)
+          ? input.exclusions.map((s) => String(s ?? '').trim().slice(0, 240)).filter(Boolean).slice(0, 30)
+          : undefined,
+      });
+    }
+
+    const sanitizedPillars: ItineraryPillarItem[] = Array.isArray(input.pillars)
+      ? input.pillars
+          .map((p) => ({
+            value: String(p?.value ?? '').trim().slice(0, 60),
+            title: String(p?.title ?? '').trim().slice(0, 80),
+            detail: String(p?.detail ?? '').trim().slice(0, 220),
+          }))
+          .filter((p) => p.value.length > 0)
+          .slice(0, 6)
+      : existingMeta.pillars;
+
+    const sanitizedPrepNotes: ItineraryPrepNoteItem[] = Array.isArray(input.prep_notes)
+      ? input.prep_notes
+          .map((n) => ({
+            title: String(n?.title ?? '').trim().slice(0, 80),
+            detail: String(n?.detail ?? '').trim().slice(0, 320),
+          }))
+          .filter((n) => n.title.length > 0 || n.detail.length > 0)
+          .slice(0, 12)
+      : existingMeta.prep_notes;
+
+    const sanitizedDayPhotos =
+      input.day_photos !== undefined
+        ? this.sanitizeDayPhotosMap(input.day_photos)
+        : existingMeta.day_photos;
+
+    let savedMeta = existingMeta;
+    if (typeof this.tourRepo.upsertItineraryMeta === 'function') {
+      savedMeta = await this.tourRepo.upsertItineraryMeta(tour.id, {
+        program_badge:
+          input.program_badge !== undefined
+            ? String(input.program_badge).trim().slice(0, 120)
+            : existingMeta.program_badge,
+        route_summary:
+          input.route_summary !== undefined
+            ? String(input.route_summary).trim().slice(0, 400)
+            : existingMeta.route_summary,
+        opening_vow:
+          input.opening_vow !== undefined
+            ? String(input.opening_vow).trim().slice(0, 600)
+            : existingMeta.opening_vow,
+        closing_vow:
+          input.closing_vow !== undefined
+            ? String(input.closing_vow).trim().slice(0, 600)
+            : existingMeta.closing_vow,
+        pillars: sanitizedPillars,
+        prep_notes: sanitizedPrepNotes,
+        day_photos: sanitizedDayPhotos,
+      });
+    }
+
+    await Promise.all([
+      this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.adminRepo.appendAuditLog({
+        admin_user_id: admin.sub,
+        action: 'UPDATE_ITINERARY_META',
+        target_type: 'tour',
+        target_id: tour.id,
+        metadata_json: JSON.stringify({
+          title: input.title ?? tour.title,
+          pillars: sanitizedPillars.length,
+          prep_notes: sanitizedPrepNotes.length,
+        }),
+        ip_address: remoteIp,
+      }),
+    ]);
+
+    return savedMeta;
+  }
+
+  async createItineraryDay(
+    admin: AdminJwtPayload,
+    input: {
+      day_number?: number;
+      day_label: string;
+      date_label?: string;
+      weekday?: string;
+      title: string;
+      summary?: string;
+      location_tag?: string;
+      distance_or_route?: string | null;
+      region?: string;
+      accommodation?: string | null;
+      meal_note?: string | null;
+      footnote?: string | null;
+      highlight_site_code?: string | null;
+      events?: { time: string; activity: string }[];
+      photos?: ItineraryDayPhotoItem[];
+    },
+    remoteIp: string | null
+  ): Promise<ItineraryDayEntity> {
+    const tour = await this.tourRepo.getPrimaryTour();
+    if (!tour) throw new DomainError('Chưa khởi tạo dữ liệu tour hành hương.', 404);
+    if (typeof this.tourRepo.createItineraryDay !== 'function') {
+      throw new DomainError('Kho dữ liệu chưa hỗ trợ thêm ngày lịch trình.', 501);
+    }
+
+    const cleanTitle = String(input.title ?? '').trim().slice(0, 200);
+    const cleanDayLabel = String(input.day_label ?? '').trim().slice(0, 40);
+    if (!cleanTitle) throw new DomainError('Tiêu đề chặng / ngày không được để trống.', 400);
+    if (!cleanDayLabel) throw new DomainError('Nhãn ngày (VD: Ngày 13) không được để trống.', 400);
+
+    const existingDays = await this.tourRepo.getItineraryDays(tour.id);
+    const nextDayNumber =
+      input.day_number !== undefined && Number.isFinite(Number(input.day_number))
+        ? Math.max(0, Math.floor(Number(input.day_number)))
+        : existingDays.length > 0
+          ? Math.max(...existingDays.map((d) => d.day_number)) + 1
+          : 0;
+
+    const allowedRegions = new Set(['an-do', 'nepal', 'chuyen-bay']);
+    const cleanRegion = allowedRegions.has(String(input.region ?? ''))
+      ? String(input.region)
+      : 'an-do';
+
+    const created = await this.tourRepo.createItineraryDay(tour.id, {
+      day_number: nextDayNumber,
+      day_label: cleanDayLabel,
+      date_label: String(input.date_label ?? '').trim().slice(0, 40),
+      weekday: String(input.weekday ?? '').trim().slice(0, 30),
+      title: cleanTitle,
+      summary: String(input.summary ?? '').trim().slice(0, 600),
+      location_tag: String(input.location_tag ?? 'ẤN ĐỘ').trim().slice(0, 60),
+      distance_or_route: input.distance_or_route?.trim().slice(0, 100) || null,
+      region: cleanRegion,
+      accommodation: input.accommodation?.trim().slice(0, 200) || null,
+      meal_note: input.meal_note?.trim().slice(0, 200) || null,
+      footnote: input.footnote?.trim().slice(0, 500) || null,
+      highlight_site_code: input.highlight_site_code?.trim().slice(0, 40) || null,
+      events: this.sanitizeItineraryEvents(input.events),
+    });
+
+    if (Array.isArray(input.photos) && typeof this.tourRepo.upsertItineraryMeta === 'function') {
+      const meta =
+        (typeof this.tourRepo.getItineraryMeta === 'function'
+          ? await this.tourRepo.getItineraryMeta(tour.id).catch(() => null)
+          : null) ?? buildDefaultItineraryMeta(tour.id);
+      const nextPhotos = {
+        ...meta.day_photos,
+        ...this.sanitizeDayPhotosMap({ [created.id]: input.photos }),
+      };
+      await this.tourRepo.upsertItineraryMeta(tour.id, {
+        program_badge: meta.program_badge,
+        route_summary: meta.route_summary,
+        opening_vow: meta.opening_vow,
+        closing_vow: meta.closing_vow,
+        pillars: meta.pillars,
+        prep_notes: meta.prep_notes,
+        day_photos: nextPhotos,
+      });
+    }
+
+    await Promise.all([
+      this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.adminRepo.appendAuditLog({
+        admin_user_id: admin.sub,
+        action: 'CREATE_ITINERARY_DAY',
+        target_type: 'itinerary_day',
+        target_id: created.id,
+        metadata_json: JSON.stringify({ day_label: created.day_label, title: created.title }),
+        ip_address: remoteIp,
+      }),
+    ]);
+
+    return created;
+  }
+
   async updateItineraryDay(
     admin: AdminJwtPayload,
     dayId: string,
     patch: {
+      day_number?: number;
+      day_label?: string;
+      date_label?: string;
+      weekday?: string;
+      region?: string;
+      highlight_site_code?: string | null;
       title: string;
       summary: string;
       location_tag: string;
@@ -1158,11 +1500,64 @@ export class AdminUseCases {
       meal_note?: string | null;
       footnote?: string | null;
       events: { time: string; activity: string }[];
+      photos?: ItineraryDayPhotoItem[];
     },
     remoteIp: string | null
   ) {
     if (!patch.title?.trim()) throw new DomainError('Tiêu đề ngày không được để trống.', 400);
-    await this.tourRepo.updateItineraryDay(dayId, patch);
+    const allowedRegions = new Set(['an-do', 'nepal', 'chuyen-bay']);
+    const cleanRegion =
+      patch.region !== undefined && allowedRegions.has(patch.region) ? patch.region : undefined;
+
+    await this.tourRepo.updateItineraryDay(dayId, {
+      day_number:
+        patch.day_number !== undefined && Number.isFinite(Number(patch.day_number))
+          ? Math.max(0, Math.floor(Number(patch.day_number)))
+          : undefined,
+      day_label: patch.day_label !== undefined ? patch.day_label.trim().slice(0, 40) : undefined,
+      date_label: patch.date_label !== undefined ? patch.date_label.trim().slice(0, 40) : undefined,
+      weekday: patch.weekday !== undefined ? patch.weekday.trim().slice(0, 30) : undefined,
+      region: cleanRegion,
+      highlight_site_code:
+        patch.highlight_site_code !== undefined
+          ? patch.highlight_site_code?.trim().slice(0, 40) || null
+          : undefined,
+      title: patch.title.trim().slice(0, 200),
+      summary: String(patch.summary ?? '').trim().slice(0, 600),
+      location_tag: String(patch.location_tag ?? '').trim().slice(0, 60),
+      distance_or_route: patch.distance_or_route?.trim().slice(0, 100) || null,
+      accommodation: patch.accommodation?.trim().slice(0, 200) || null,
+      meal_note: patch.meal_note?.trim().slice(0, 200) || null,
+      footnote: patch.footnote?.trim().slice(0, 500) || null,
+      events: this.sanitizeItineraryEvents(patch.events),
+    });
+
+    if (patch.photos !== undefined && typeof this.tourRepo.upsertItineraryMeta === 'function') {
+      const tour = await this.tourRepo.getPrimaryTour();
+      if (tour) {
+        const meta =
+          (typeof this.tourRepo.getItineraryMeta === 'function'
+            ? await this.tourRepo.getItineraryMeta(tour.id).catch(() => null)
+            : null) ?? buildDefaultItineraryMeta(tour.id);
+        const nextPhotos = { ...meta.day_photos };
+        const sanitized = this.sanitizeDayPhotosMap({ [dayId]: patch.photos });
+        if (sanitized[dayId] && sanitized[dayId].length > 0) {
+          nextPhotos[dayId] = sanitized[dayId];
+        } else {
+          delete nextPhotos[dayId];
+        }
+        await this.tourRepo.upsertItineraryMeta(tour.id, {
+          program_badge: meta.program_badge,
+          route_summary: meta.route_summary,
+          opening_vow: meta.opening_vow,
+          closing_vow: meta.closing_vow,
+          pillars: meta.pillars,
+          prep_notes: meta.prep_notes,
+          day_photos: nextPhotos,
+        });
+      }
+    }
+
     await Promise.all([
       this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
       this.adminRepo.appendAuditLog({
@@ -1171,6 +1566,85 @@ export class AdminUseCases {
         target_type: 'itinerary_day',
         target_id: dayId,
         metadata_json: JSON.stringify({ title: patch.title }),
+        ip_address: remoteIp,
+      }),
+    ]);
+  }
+
+  async deleteItineraryDay(
+    admin: AdminJwtPayload,
+    dayId: string,
+    remoteIp: string | null
+  ): Promise<void> {
+    if (typeof this.tourRepo.deleteItineraryDay !== 'function') {
+      throw new DomainError('Kho dữ liệu chưa hỗ trợ xóa ngày lịch trình.', 501);
+    }
+    const cleanId = dayId.trim();
+    if (!cleanId) throw new DomainError('Mã khối lịch trình không hợp lệ.', 400);
+
+    await this.tourRepo.deleteItineraryDay(cleanId);
+
+    const tour = await this.tourRepo.getPrimaryTour();
+    if (tour && typeof this.tourRepo.upsertItineraryMeta === 'function') {
+      const meta =
+        typeof this.tourRepo.getItineraryMeta === 'function'
+          ? await this.tourRepo.getItineraryMeta(tour.id).catch(() => null)
+          : null;
+      if (meta && meta.day_photos[cleanId]) {
+        const nextPhotos = { ...meta.day_photos };
+        delete nextPhotos[cleanId];
+        await this.tourRepo.upsertItineraryMeta(tour.id, {
+          program_badge: meta.program_badge,
+          route_summary: meta.route_summary,
+          opening_vow: meta.opening_vow,
+          closing_vow: meta.closing_vow,
+          pillars: meta.pillars,
+          prep_notes: meta.prep_notes,
+          day_photos: nextPhotos,
+        });
+      }
+    }
+
+    await Promise.all([
+      this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.adminRepo.appendAuditLog({
+        admin_user_id: admin.sub,
+        action: 'DELETE_ITINERARY_DAY',
+        target_type: 'itinerary_day',
+        target_id: cleanId,
+        metadata_json: JSON.stringify({ day_id: cleanId }),
+        ip_address: remoteIp,
+      }),
+    ]);
+  }
+
+  async reorderItineraryDays(
+    admin: AdminJwtPayload,
+    orderedDayIds: string[],
+    remoteIp: string | null
+  ): Promise<void> {
+    const tour = await this.tourRepo.getPrimaryTour();
+    if (!tour) throw new DomainError('Chưa khởi tạo dữ liệu tour hành hương.', 404);
+    if (typeof this.tourRepo.reorderItineraryDays !== 'function') {
+      throw new DomainError('Kho dữ liệu chưa hỗ trợ sắp xếp thứ tự ngày.', 501);
+    }
+
+    const cleanIds = Array.isArray(orderedDayIds)
+      ? Array.from(new Set(orderedDayIds.map((s) => String(s ?? '').trim()).filter(Boolean)))
+      : [];
+    if (cleanIds.length === 0) {
+      throw new DomainError('Danh sách thứ tự ngày không hợp lệ.', 400);
+    }
+
+    await this.tourRepo.reorderItineraryDays(tour.id, cleanIds);
+    await Promise.all([
+      this.cache.delete(PUBLIC_TOUR_CACHE_KEY),
+      this.adminRepo.appendAuditLog({
+        admin_user_id: admin.sub,
+        action: 'REORDER_ITINERARY_DAYS',
+        target_type: 'tour',
+        target_id: tour.id,
+        metadata_json: JSON.stringify({ count: cleanIds.length }),
         ip_address: remoteIp,
       }),
     ]);

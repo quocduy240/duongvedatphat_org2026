@@ -13,6 +13,7 @@ import { ScheduleSubscribeSection } from './components/ScheduleSubscribeSection'
 import { BookingLookupPage } from './components/BookingLookupPage';
 import { MobileStickyBar } from './components/MobileStickyBar';
 import { Footer } from './components/Footer';
+import { ItineraryPdfPage } from './components/ItineraryPdfPage';
 import { AdminPortalPage } from './components/admin/AdminPortalPage';
 import {
   FALLBACK_PUBLIC_BUNDLE,
@@ -49,6 +50,15 @@ function parseRoute(pathname: string, search: string) {
       sacredSiteSlug: null,
       articleSlug: null,
       lookupCode: params.get('code')?.toUpperCase() || '',
+    };
+  }
+
+  if (cleanPath === '/lich-trinh-pdf') {
+    return {
+      view: 'itinerary-pdf' as const,
+      sacredSiteSlug: null,
+      articleSlug: null,
+      lookupCode: '',
     };
   }
 
@@ -295,6 +305,19 @@ export function App() {
       return;
     }
 
+    if (route.view === 'itinerary-pdf') {
+      applyClientSeo({
+        title: `Lịch Trình PDF — ${bundle.tour.title} (${bundle.tour.solar_dates_label})`,
+        description:
+          'Bản lịch trình hành hương Ấn Độ – Nepal chi tiết từng ngày dạng Infographic chuẩn in PDF, đồng bộ trực tiếp từ Ban Tổ Chức Đường Về Đất Phật.',
+        canonicalUrl: `${siteOrigin}/lich-trinh-pdf`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        jsonLdBlocks: [],
+      });
+      return;
+    }
+
     applyClientSeo({
       title: `Đường Về Đất Phật — ${bundle.tour.title} (${bundle.tour.solar_dates_label})`,
       description:
@@ -317,6 +340,19 @@ export function App() {
   // Standalone /admin console — completely isolated from public header/footer/mobile sticky bar
   if (route.view === 'admin') {
     return <AdminPortalPage onNavigatePublic={() => navigate('/', '#top')} />;
+  }
+
+  // Standalone printable /lich-trinh-pdf view synced live from Admin itinerary data
+  if (route.view === 'itinerary-pdf') {
+    return (
+      <ItineraryPdfPage
+        bundle={bundle}
+        onNavigateHome={() => navigate('/', '#lich-trinh')}
+        onRefresh={() => {
+          void refreshPublicData();
+        }}
+      />
+    );
   }
 
   const pinnedAnnouncement =
@@ -367,11 +403,13 @@ export function App() {
           <>
             <HeroSection
               tour={bundle.tour}
+              itineraryMeta={bundle.itinerary_meta}
               remainingSeats={bundle.remaining_seats}
               pinnedAnnouncement={pinnedAnnouncement}
               largeText={largeText}
               onToggleLargeText={setLargeText}
               onNavigateLookup={() => navigate('/tra-cuu')}
+              onOpenPdf={() => navigate('/lich-trinh-pdf')}
             />
 
             <SacredSitesSection
@@ -384,22 +422,25 @@ export function App() {
 
             <ItinerarySection
               itineraryDays={bundle.itinerary_days}
+              itineraryMeta={bundle.itinerary_meta}
+              solarDatesLabel={bundle.tour.solar_dates_label}
               focusedSiteId={focusedSiteId}
               focusedDayNumber={focusedDayNumber}
               articles={bundle.articles}
-              pdfUrl={bundle.tour.pdf_url}
               onClearFocusedSite={() => setFocusedSiteId(null)}
               onClearFocusedDay={() => setFocusedDayNumber(null)}
               onOpenArticle={handleOpenArticle}
+              onOpenPdf={() => navigate('/lich-trinh-pdf')}
             />
 
             <ScheduleSubscribeSection
               solarDatesLabel={bundle.tour.solar_dates_label}
-              pdfUrl={bundle.tour.pdf_url}
+              onOpenPdf={() => navigate('/lich-trinh-pdf')}
             />
 
             <CostAndPrepSection
               tour={bundle.tour}
+              itineraryMeta={bundle.itinerary_meta}
               phase2DeadlineDate={bundle.phase2_deadline_date}
             />
 
@@ -438,7 +479,7 @@ export function App() {
         )}
       </main>
 
-      <Footer pdfUrl={bundle.tour.pdf_url} onNavigate={navigate} />
+      <Footer tour={bundle.tour} onNavigate={navigate} />
 
       {route.view === 'home' && (
         <MobileStickyBar onClickRegister={() => navigate('/', '#dang-ky')} />

@@ -14,7 +14,11 @@ import type {
   FaqEntity,
   HolySiteEntity,
   ItineraryDayEntity,
+  ItineraryDayPhotoItem,
   ItineraryEventItem,
+  ItineraryMetaEntity,
+  ItineraryPillarItem,
+  ItineraryPrepNoteItem,
   PaymentEntity,
   PaymentStatus,
   PaymentWebhookEventEntity,
@@ -396,6 +400,35 @@ export class D1TourRepository implements TourRepository {
     await this.db.batch(statements);
   }
 
+  private itineraryMetaReadyPromise: Promise<void> | null = null;
+
+  private ensureItineraryMetaTable(): Promise<void> {
+    if (!this.itineraryMetaReadyPromise) {
+      this.itineraryMetaReadyPromise = this.db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS tour_itinerary_meta (
+            tour_id TEXT PRIMARY KEY,
+            program_badge TEXT NOT NULL DEFAULT '',
+            route_summary TEXT NOT NULL DEFAULT '',
+            opening_vow TEXT NOT NULL DEFAULT '',
+            closing_vow TEXT NOT NULL DEFAULT '',
+            pillars_json TEXT NOT NULL DEFAULT '[]',
+            prep_notes_json TEXT NOT NULL DEFAULT '[]',
+            day_photos_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+          )`
+        )
+        .run()
+        .then(() => undefined)
+        .catch((err) => {
+          this.itineraryMetaReadyPromise = null;
+          throw err;
+        });
+    }
+    return this.itineraryMetaReadyPromise;
+  }
+
   async updateTourPolicyAndConfig(
     tourId: string,
     patch: {
@@ -424,9 +457,232 @@ export class D1TourRepository implements TourRepository {
       .run();
   }
 
+  async updateTourItineraryDetails(
+    tourId: string,
+    patch: {
+      title?: string;
+      subtitle?: string;
+      solar_dates_label?: string;
+      lunar_dates_label?: string;
+      gathering_note?: string;
+      price_vnd?: number;
+      deposit_phase1_vnd?: number;
+      deposit_phase2_vnd?: number;
+      phase2_deadline_days_before?: number;
+      coordinator_name?: string;
+      coordinator_phone?: string;
+      inclusions?: string[];
+      exclusions?: string[];
+    }
+  ): Promise<void> {
+    const existing = (await this.getTourById(tourId)) ?? (await this.getPrimaryTour());
+    if (!existing || existing.id !== tourId) return;
+
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        `UPDATE tours SET
+          title = ?,
+          subtitle = ?,
+          solar_dates_label = ?,
+          lunar_dates_label = ?,
+          gathering_note = ?,
+          price_vnd = ?,
+          deposit_phase1_vnd = ?,
+          deposit_phase2_vnd = ?,
+          phase2_deadline_days_before = ?,
+          coordinator_name = ?,
+          coordinator_phone = ?,
+          inclusions_json = ?,
+          exclusions_json = ?,
+          updated_at = ?
+        WHERE id = ?`
+      )
+      .bind(
+        patch.title ?? existing.title,
+        patch.subtitle ?? existing.subtitle,
+        patch.solar_dates_label ?? existing.solar_dates_label,
+        patch.lunar_dates_label ?? existing.lunar_dates_label,
+        patch.gathering_note ?? existing.gathering_note,
+        patch.price_vnd ?? existing.price_vnd,
+        patch.deposit_phase1_vnd ?? existing.deposit_phase1_vnd,
+        patch.deposit_phase2_vnd ?? existing.deposit_phase2_vnd,
+        patch.phase2_deadline_days_before ?? existing.phase2_deadline_days_before,
+        patch.coordinator_name ?? existing.coordinator_name,
+        patch.coordinator_phone ?? existing.coordinator_phone,
+        JSON.stringify(patch.inclusions ?? existing.inclusions),
+        JSON.stringify(patch.exclusions ?? existing.exclusions),
+        now,
+        tourId
+      )
+      .run();
+  }
+
+  async getItineraryMeta(tourId: string): Promise<ItineraryMetaEntity | null> {
+    await this.ensureItineraryMetaTable();
+    const row = await this.db
+      .prepare('SELECT * FROM tour_itinerary_meta WHERE tour_id = ? LIMIT 1')
+      .bind(tourId)
+      .first<Record<string, unknown>>();
+    if (!row) return null;
+
+    let dayPhotos: Record<string, ItineraryDayPhotoItem[]> = {};
+    if (typeof row.day_photos_json === 'string' && row.day_photos_json) {
+      try {
+        const parsed = JSON.parse(row.day_photos_json);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          dayPhotos = parsed as Record<string, ItineraryDayPhotoItem[]>;
+        }
+      } catch {
+        dayPhotos = {};
+      }
+    }
+
+    return {
+      tour_id: String(row.tour_id),
+      program_badge: String(row.program_badge ?? ''),
+      route_summary: String(row.route_summary ?? ''),
+      opening_vow: String(row.opening_vow ?? ''),
+      closing_vow: String(row.closing_vow ?? ''),
+      pillars: safeParseJsonArray<ItineraryPillarItem>(row.pillars_json),
+      prep_notes: safeParseJsonArray<ItineraryPrepNoteItem>(row.prep_notes_json),
+      day_photos: dayPhotos,
+      updated_at: String(row.updated_at ?? ''),
+    };
+  }
+
+  async upsertItineraryMeta(
+    tourId: string,
+    patch: {
+      program_badge: string;
+      route_summary: string;
+      opening_vow: string;
+      closing_vow: string;
+      pillars: ItineraryPillarItem[];
+      prep_notes: ItineraryPrepNoteItem[];
+      day_photos: Record<string, ItineraryDayPhotoItem[]>;
+    }
+  ): Promise<ItineraryMetaEntity> {
+    await this.ensureItineraryMetaTable();
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        `INSERT INTO tour_itinerary_meta (
+          tour_id, program_badge, route_summary, opening_vow, closing_vow,
+          pillars_json, prep_notes_json, day_photos_json, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(tour_id) DO UPDATE SET
+          program_badge = excluded.program_badge,
+          route_summary = excluded.route_summary,
+          opening_vow = excluded.opening_vow,
+          closing_vow = excluded.closing_vow,
+          pillars_json = excluded.pillars_json,
+          prep_notes_json = excluded.prep_notes_json,
+          day_photos_json = excluded.day_photos_json,
+          updated_at = excluded.updated_at`
+      )
+      .bind(
+        tourId,
+        patch.program_badge,
+        patch.route_summary,
+        patch.opening_vow,
+        patch.closing_vow,
+        JSON.stringify(patch.pillars),
+        JSON.stringify(patch.prep_notes),
+        JSON.stringify(patch.day_photos),
+        now
+      )
+      .run();
+
+    return {
+      tour_id: tourId,
+      program_badge: patch.program_badge,
+      route_summary: patch.route_summary,
+      opening_vow: patch.opening_vow,
+      closing_vow: patch.closing_vow,
+      pillars: patch.pillars,
+      prep_notes: patch.prep_notes,
+      day_photos: patch.day_photos,
+      updated_at: now,
+    };
+  }
+
+  async createItineraryDay(
+    tourId: string,
+    input: {
+      day_number: number;
+      day_label: string;
+      date_label: string;
+      weekday: string;
+      title: string;
+      summary: string;
+      location_tag: string;
+      distance_or_route?: string | null;
+      region: string;
+      accommodation?: string | null;
+      meal_note?: string | null;
+      footnote?: string | null;
+      highlight_site_code?: string | null;
+      events: { time: string; activity: string }[];
+    }
+  ): Promise<ItineraryDayEntity> {
+    const id = `day_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    await this.db
+      .prepare(
+        `INSERT INTO itinerary_days (
+          id, tour_id, day_number, day_label, date_label, weekday, title, location_tag,
+          distance_or_route, region, accommodation, meal_note, summary, events_json, footnote, highlight_site_code
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        tourId,
+        input.day_number,
+        input.day_label,
+        input.date_label,
+        input.weekday,
+        input.title,
+        input.location_tag,
+        input.distance_or_route ?? null,
+        input.region,
+        input.accommodation ?? null,
+        input.meal_note ?? null,
+        input.summary,
+        JSON.stringify(input.events),
+        input.footnote ?? null,
+        input.highlight_site_code ?? null
+      )
+      .run();
+
+    return {
+      id,
+      tour_id: tourId,
+      day_number: input.day_number,
+      day_label: input.day_label,
+      date_label: input.date_label,
+      weekday: input.weekday,
+      title: input.title,
+      location_tag: input.location_tag,
+      distance_or_route: input.distance_or_route ?? null,
+      region: input.region,
+      accommodation: input.accommodation ?? null,
+      meal_note: input.meal_note ?? null,
+      summary: input.summary,
+      events: input.events,
+      footnote: input.footnote ?? null,
+      highlight_site_code: input.highlight_site_code ?? null,
+    };
+  }
+
   async updateItineraryDay(
     dayId: string,
     patch: {
+      day_number?: number;
+      day_label?: string;
+      date_label?: string;
+      weekday?: string;
+      region?: string;
+      highlight_site_code?: string | null;
       title: string;
       summary: string;
       location_tag: string;
@@ -437,11 +693,42 @@ export class D1TourRepository implements TourRepository {
       events: { time: string; activity: string }[];
     }
   ): Promise<void> {
+    const existing = await this.db
+      .prepare('SELECT * FROM itinerary_days WHERE id = ? LIMIT 1')
+      .bind(dayId)
+      .first<Record<string, unknown>>();
+    if (!existing) return;
+
     await this.db
       .prepare(
-        'UPDATE itinerary_days SET title = ?, summary = ?, location_tag = ?, distance_or_route = ?, accommodation = ?, meal_note = ?, footnote = ?, events_json = ? WHERE id = ?'
+        `UPDATE itinerary_days SET
+          day_number = ?,
+          day_label = ?,
+          date_label = ?,
+          weekday = ?,
+          region = ?,
+          highlight_site_code = ?,
+          title = ?,
+          summary = ?,
+          location_tag = ?,
+          distance_or_route = ?,
+          accommodation = ?,
+          meal_note = ?,
+          footnote = ?,
+          events_json = ?
+        WHERE id = ?`
       )
       .bind(
+        patch.day_number !== undefined ? patch.day_number : Number(existing.day_number ?? 0),
+        patch.day_label !== undefined ? patch.day_label : String(existing.day_label ?? ''),
+        patch.date_label !== undefined ? patch.date_label : String(existing.date_label ?? ''),
+        patch.weekday !== undefined ? patch.weekday : String(existing.weekday ?? ''),
+        patch.region !== undefined ? patch.region : String(existing.region ?? 'an-do'),
+        patch.highlight_site_code !== undefined
+          ? patch.highlight_site_code
+          : existing.highlight_site_code
+            ? String(existing.highlight_site_code)
+            : null,
         patch.title,
         patch.summary,
         patch.location_tag,
@@ -453,6 +740,20 @@ export class D1TourRepository implements TourRepository {
         dayId
       )
       .run();
+  }
+
+  async deleteItineraryDay(dayId: string): Promise<void> {
+    await this.db.prepare('DELETE FROM itinerary_days WHERE id = ?').bind(dayId).run();
+  }
+
+  async reorderItineraryDays(tourId: string, orderedDayIds: string[]): Promise<void> {
+    if (orderedDayIds.length === 0) return;
+    const statements = orderedDayIds.map((id, idx) =>
+      this.db
+        .prepare('UPDATE itinerary_days SET day_number = ? WHERE id = ? AND tour_id = ?')
+        .bind(idx, id, tourId)
+    );
+    await this.db.batch(statements);
   }
 }
 

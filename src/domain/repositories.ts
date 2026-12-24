@@ -13,6 +13,10 @@ import type {
   FaqEntity,
   HolySiteEntity,
   ItineraryDayEntity,
+  ItineraryDayPhotoItem,
+  ItineraryMetaEntity,
+  ItineraryPillarItem,
+  ItineraryPrepNoteItem,
   PaymentEntity,
   PaymentStatus,
   PaymentWebhookEventEntity,
@@ -60,9 +64,65 @@ export interface TourRepository {
       deposit_policy_markdown?: string;
     }
   ): Promise<void>;
+  updateTourItineraryDetails?(
+    tourId: string,
+    patch: {
+      title?: string;
+      subtitle?: string;
+      solar_dates_label?: string;
+      lunar_dates_label?: string;
+      gathering_note?: string;
+      price_vnd?: number;
+      deposit_phase1_vnd?: number;
+      deposit_phase2_vnd?: number;
+      phase2_deadline_days_before?: number;
+      coordinator_name?: string;
+      coordinator_phone?: string;
+      inclusions?: string[];
+      exclusions?: string[];
+    }
+  ): Promise<void>;
+  getItineraryMeta?(tourId: string): Promise<ItineraryMetaEntity | null>;
+  upsertItineraryMeta?(
+    tourId: string,
+    patch: {
+      program_badge: string;
+      route_summary: string;
+      opening_vow: string;
+      closing_vow: string;
+      pillars: ItineraryPillarItem[];
+      prep_notes: ItineraryPrepNoteItem[];
+      day_photos: Record<string, ItineraryDayPhotoItem[]>;
+    }
+  ): Promise<ItineraryMetaEntity>;
+  createItineraryDay?(
+    tourId: string,
+    input: {
+      day_number: number;
+      day_label: string;
+      date_label: string;
+      weekday: string;
+      title: string;
+      summary: string;
+      location_tag: string;
+      distance_or_route?: string | null;
+      region: string;
+      accommodation?: string | null;
+      meal_note?: string | null;
+      footnote?: string | null;
+      highlight_site_code?: string | null;
+      events: { time: string; activity: string }[];
+    }
+  ): Promise<ItineraryDayEntity>;
   updateItineraryDay(
     dayId: string,
     patch: {
+      day_number?: number;
+      day_label?: string;
+      date_label?: string;
+      weekday?: string;
+      region?: string;
+      highlight_site_code?: string | null;
       title: string;
       summary: string;
       location_tag: string;
@@ -73,6 +133,8 @@ export interface TourRepository {
       events: { time: string; activity: string }[];
     }
   ): Promise<void>;
+  deleteItineraryDay?(dayId: string): Promise<void>;
+  reorderItineraryDays?(tourId: string, orderedDayIds: string[]): Promise<void>;
 }
 
 export interface CreateBookingInput {

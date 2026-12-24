@@ -1,39 +1,45 @@
 import { useState, useEffect } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, FileText, Mail, PlayCircle } from 'lucide-react';
-import type { ItineraryDayEntity } from '../domain/entities';
-import { SITE_INFO, type ItineraryRegion } from '../data/pilgrimageData';
+import type { ItineraryDayEntity, ItineraryMetaEntity } from '../domain/entities';
+import { type ItineraryRegion } from '../data/pilgrimageData';
 import { FALLBACK_PUBLIC_BUNDLE } from '../data/publicContentFallback';
 import type { PublicArticleSummary } from '../lib/publicApi';
+import { ResilientImage } from './BuddhistMotifs';
 
 interface ItinerarySectionProps {
   itineraryDays: ItineraryDayEntity[];
+  itineraryMeta?: ItineraryMetaEntity;
+  solarDatesLabel?: string;
   focusedSiteId: string | null;
   focusedDayNumber: number | null;
   articles: PublicArticleSummary[];
-  pdfUrl: string;
   onClearFocusedSite: () => void;
   onClearFocusedDay: () => void;
   onOpenArticle: (slug: string) => void;
+  onOpenPdf?: () => void;
 }
-
-const REGION_FILTERS: { id: ItineraryRegion; label: string }[] = [
-  { id: 'all', label: 'Tất cả (13 chặng)' },
-  { id: 'an-do', label: 'Ấn Độ' },
-  { id: 'nepal', label: 'Nepal' },
-  { id: 'chuyen-bay', label: 'Bay đi & về' },
-];
 
 export function ItinerarySection({
   itineraryDays,
+  itineraryMeta,
+  solarDatesLabel,
   focusedSiteId,
   focusedDayNumber,
   articles,
-  pdfUrl,
   onClearFocusedSite,
   onClearFocusedDay,
   onOpenArticle,
+  onOpenPdf,
 }: ItinerarySectionProps) {
   const days = itineraryDays.length > 0 ? itineraryDays : FALLBACK_PUBLIC_BUNDLE.itinerary_days;
+  const routeSummary = itineraryMeta?.route_summary || FALLBACK_PUBLIC_BUNDLE.itinerary_meta.route_summary;
+  const dayPhotosMap = itineraryMeta?.day_photos ?? FALLBACK_PUBLIC_BUNDLE.itinerary_meta.day_photos;
+  const regionFilters: { id: ItineraryRegion; label: string }[] = [
+    { id: 'all', label: `Tất cả (${days.length} chặng)` },
+    { id: 'an-do', label: 'Ấn Độ' },
+    { id: 'nepal', label: 'Nepal' },
+    { id: 'chuyen-bay', label: 'Bay đi & về' },
+  ];
   const [regionFilter, setRegionFilter] = useState<ItineraryRegion>('all');
   const [expandedDayNumbers, setExpandedDayNumbers] = useState<number[]>([0, 1, 2]);
 
@@ -106,10 +112,10 @@ export function ItinerarySection({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
             <p className="text-xs sm:text-sm font-medium text-[#965310] tracking-wide">
-              Lịch Trình Chi Tiết Từng Ngày · 19/10 – 31/10/2026
+              Lịch Trình Chi Tiết Từng Ngày · {solarDatesLabel || '19/10 – 31/10/2026'}
             </p>
             <h2 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-[2.65rem] font-semibold text-[#2A1E17] leading-tight">
-              Từng bước chân an lạc qua 12 ngày đất Phật
+              Từng bước chân an lạc qua hành trình đất Phật
             </h2>
             <p className="mt-3 text-base leading-relaxed text-[#57473D]">
               Thời khóa được sắp xếp hài hòa giữa chiêm bái, tụng kinh, tọa thiền và nghỉ ngơi tại
@@ -127,9 +133,13 @@ export function ItinerarySection({
             </button>
 
             <a
-              href={pdfUrl || SITE_INFO.pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/lich-trinh-pdf"
+              onClick={(e) => {
+                if (onOpenPdf) {
+                  e.preventDefault();
+                  onOpenPdf();
+                }
+              }}
               className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md border border-[#6E2220]/30 text-sm font-medium text-[#6E2220] hover:bg-[#6E2220]/5 transition-colors whitespace-nowrap"
             >
               <FileText className="w-4 h-4 shrink-0" />
@@ -146,14 +156,22 @@ export function ItinerarySection({
           </div>
         </div>
 
+        {/* Route Summary Strip synced with Admin & PDF */}
+        {routeSummary && (
+          <div className="mt-7 rounded-md bg-[#F2EBE0]/75 border border-[#E4D9C8] px-4 py-3 text-xs sm:text-sm text-[#3F2F26] leading-relaxed">
+            <span className="font-semibold text-[#6E2220] mr-2">LỘ TRÌNH:</span>
+            <span>{routeSummary}</span>
+          </div>
+        )}
+
         {/* Filter Controls + Quick Day Selector Strip */}
-        <div className="mt-8 space-y-4">
+        <div className="mt-5 space-y-4">
           <div
             role="tablist"
             aria-label="Lọc lịch trình theo chặng"
             className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F2EBE0] border border-[#E4D9C8]"
           >
-            {REGION_FILTERS.map((tab) => {
+            {regionFilters.map((tab) => {
               const active = regionFilter === tab.id;
               return (
                 <button
@@ -294,22 +312,46 @@ export function ItinerarySection({
 
                 {isOpen && (
                   <div className="pb-6 sm:pb-8 px-2 sm:px-4 md:pl-[calc(25%+1.5rem)]">
-                    {/* Time-stamped schedule rows */}
-                    <ol className="space-y-3.5 pt-2 border-t border-[#E4D9C8]/80">
-                      {day.events.map((event, idx) => (
-                        <li
-                          key={`${day.id}-${event.time}-${idx}`}
-                          className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[5.5rem_1fr] gap-3 sm:gap-5 items-baseline"
-                        >
-                          <span className="text-sm font-semibold text-[#965310] tabular-nums">
-                            {event.time}
-                          </span>
-                          <p className="text-sm sm:text-[15px] leading-relaxed text-[#2A1E17]">
-                            {event.activity}
-                          </p>
-                        </li>
-                      ))}
-                    </ol>
+                    {/* Time-stamped schedule rows + optional synced day photos */}
+                    <div className="pt-2 border-t border-[#E4D9C8]/80 flex flex-col lg:flex-row gap-5 items-start">
+                      <ol className="flex-1 min-w-0 space-y-3.5">
+                        {day.events.map((event, idx) => (
+                          <li
+                            key={`${day.id}-${event.time}-${idx}`}
+                            className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[5.5rem_1fr] gap-3 sm:gap-5 items-baseline"
+                          >
+                            <span className="text-sm font-semibold text-[#965310] tabular-nums">
+                              {event.time}
+                            </span>
+                            <p className="text-sm sm:text-[15px] leading-relaxed text-[#2A1E17]">
+                              {event.activity}
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
+
+                      {(dayPhotosMap[day.id]?.length ?? 0) > 0 && (
+                        <div className="w-full lg:w-64 shrink-0 grid grid-cols-2 lg:grid-cols-1 gap-3">
+                          {dayPhotosMap[day.id].slice(0, 2).map((photo, idx) => (
+                            <figure key={`${day.id}-pub-img-${idx}`}>
+                              <div className="aspect-[16/10] rounded-md overflow-hidden border border-[#E4D9C8] bg-[#F2EBE0]">
+                                <ResilientImage
+                                  src={photo.image_url}
+                                  alt={photo.caption || day.title}
+                                  fallbackTitle={photo.caption || day.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                              {photo.caption && (
+                                <figcaption className="mt-1.5 text-xs text-[#7A6A5F] leading-snug">
+                                  {photo.caption}
+                                </figcaption>
+                              )}
+                            </figure>
+                          ))}
+                        </div>
+                      )}
+                    </div>
 
                     {/* Optional Quiet Logistics Footnote */}
                     {(day.accommodation || day.meal_note || day.footnote) && (

@@ -134,6 +134,20 @@ export class SeoUseCases {
       };
     }
 
+    // 3b. Live Printable Infographic PDF Itinerary: /lich-trinh-pdf
+    if (cleanPath === '/lich-trinh-pdf') {
+      const tour = (await this.tourRepo.getPrimaryTour().catch(() => null)) ?? FALLBACK_TOUR;
+      return {
+        title: `Tải Lịch Trình PDF — ${tour.title} (${tour.solar_dates_label})`,
+        description:
+          'Bản lịch trình hành hương Ấn Độ – Nepal chi tiết từng ngày dạng Infographic chuẩn in PDF, đồng bộ trực tiếp từ Ban Tổ Chức Đường Về Đất Phật.',
+        canonicalUrl: `${this.siteUrl}/lich-trinh-pdf`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        jsonLdBlocks: [],
+      };
+    }
+
     // 4. Homepage / default: TouristTrip + FAQPage JSON-LD
     const [tour, faqs] = await Promise.all([
       this.tourRepo.getPrimaryTour().catch(() => null),

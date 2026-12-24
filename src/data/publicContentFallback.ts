@@ -4,6 +4,7 @@ import type {
   FaqEntity,
   TourEntity,
 } from '../domain/entities';
+import { buildDefaultItineraryMeta } from '../domain/itineraryDefaults';
 import {
   ITINERARY_DAYS,
   PACKAGE_INCLUSIONS,
@@ -275,6 +276,7 @@ export const FALLBACK_PUBLIC_BUNDLE = {
     footnote: d.footnote ?? null,
     highlight_site_code: d.highlightSiteId ?? null,
   })),
+  itinerary_meta: buildDefaultItineraryMeta('tour-dp26'),
   announcements: FALLBACK_ANNOUNCEMENTS,
   faqs: FALLBACK_FAQS,
   articles: FALLBACK_ARTICLES.map(({ content_markdown: _omitted, ...summary }) => summary),

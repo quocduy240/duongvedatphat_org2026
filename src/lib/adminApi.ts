@@ -11,12 +11,19 @@ import type {
   DeparturePublicSummary,
   DepartureStatus,
   FaqEntity,
+  HolySiteEntity,
+  ItineraryDayEntity,
+  ItineraryDayPhotoItem,
+  ItineraryMetaEntity,
+  ItineraryPillarItem,
+  ItineraryPrepNoteItem,
   PaymentEntity,
   PaymentWebhookEventEntity,
   PilgrimDocumentEntity,
   PilgrimEntity,
   SubscriberListOverview,
   SubscriberStatus,
+  TourEntity,
   TourTemplateEntity,
   VietQrResult,
   VisaStatus,
@@ -669,5 +676,108 @@ export async function revokeGoogleSheetViewer(permissionId: string): Promise<voi
     }
   );
 }
+
+// Itinerary & Live PDF Studio
+export interface AdminItineraryWorkspaceResponse {
+  tour: TourEntity;
+  holy_sites: HolySiteEntity[];
+  itinerary_days: ItineraryDayEntity[];
+  itinerary_meta: ItineraryMetaEntity;
+}
+
+export function getAdminItineraryWorkspace(): Promise<AdminItineraryWorkspaceResponse> {
+  return adminFetchJson<AdminItineraryWorkspaceResponse>('/api/v1/admin/itinerary');
+}
+
+export function saveAdminItineraryMeta(payload: {
+  title?: string;
+  subtitle?: string;
+  solar_dates_label?: string;
+  lunar_dates_label?: string;
+  gathering_note?: string;
+  price_vnd?: number;
+  deposit_phase1_vnd?: number;
+  deposit_phase2_vnd?: number;
+  phase2_deadline_days_before?: number;
+  coordinator_name?: string;
+  coordinator_phone?: string;
+  inclusions?: string[];
+  exclusions?: string[];
+  program_badge?: string;
+  route_summary?: string;
+  opening_vow?: string;
+  closing_vow?: string;
+  pillars?: ItineraryPillarItem[];
+  prep_notes?: ItineraryPrepNoteItem[];
+  day_photos?: Record<string, ItineraryDayPhotoItem[]>;
+}): Promise<ItineraryMetaEntity> {
+  return adminFetchJson<ItineraryMetaEntity>('/api/v1/admin/itinerary/meta', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createAdminItineraryDay(payload: {
+  day_number?: number;
+  day_label: string;
+  date_label?: string;
+  weekday?: string;
+  region?: string;
+  location_tag?: string;
+  distance_or_route?: string | null;
+  highlight_site_code?: string | null;
+  title: string;
+  summary?: string;
+  accommodation?: string | null;
+  meal_note?: string | null;
+  footnote?: string | null;
+  events: { time: string; activity: string }[];
+  photos?: ItineraryDayPhotoItem[];
+}): Promise<ItineraryDayEntity> {
+  return adminFetchJson<ItineraryDayEntity>('/api/v1/admin/itinerary/days', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminItineraryDay(
+  dayId: string,
+  payload: {
+    day_number?: number;
+    day_label?: string;
+    date_label?: string;
+    weekday?: string;
+    region?: string;
+    location_tag?: string;
+    distance_or_route?: string | null;
+    highlight_site_code?: string | null;
+    title: string;
+    summary: string;
+    accommodation?: string | null;
+    meal_note?: string | null;
+    footnote?: string | null;
+    events: { time: string; activity: string }[];
+    photos?: ItineraryDayPhotoItem[];
+  }
+): Promise<void> {
+  await adminFetchJson<undefined>(`/api/v1/admin/itinerary/${encodeURIComponent(dayId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAdminItineraryDay(dayId: string): Promise<void> {
+  await adminFetchJson<undefined>(`/api/v1/admin/itinerary/${encodeURIComponent(dayId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function reorderAdminItineraryDays(orderedDayIds: string[]): Promise<void> {
+  await adminFetchJson<undefined>('/api/v1/admin/itinerary/reorder', {
+    method: 'PUT',
+    body: JSON.stringify({ ordered_day_ids: orderedDayIds }),
+  });
+}
+
 
 

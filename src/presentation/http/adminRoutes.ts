@@ -540,6 +540,47 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
     return c.json({ success: true });
   });
 
+  // Dedicated Itinerary & PDF Infographic Management routes
+  app.get('/itinerary', async (c) => {
+    const uc = buildUseCases(c.env);
+    const data = await uc.getAdminItineraryWorkspace();
+    c.header('Cache-Control', 'no-store, max-age=0');
+    return c.json({ success: true, data });
+  });
+
+  app.put('/itinerary/meta', async (c) => {
+    const uc = buildUseCases(c.env);
+    const body = (await c.req.json()) as Parameters<AdminUseCases['saveItineraryOverviewAndMeta']>[1];
+    const data = await uc.saveItineraryOverviewAndMeta(
+      c.get('adminSession'),
+      body,
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data });
+  });
+
+  app.put('/itinerary/reorder', async (c) => {
+    const uc = buildUseCases(c.env);
+    const body = (await c.req.json()) as { ordered_day_ids?: string[] };
+    await uc.reorderItineraryDays(
+      c.get('adminSession'),
+      body.ordered_day_ids ?? [],
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true });
+  });
+
+  app.post('/itinerary/days', async (c) => {
+    const uc = buildUseCases(c.env);
+    const body = (await c.req.json()) as Parameters<AdminUseCases['createItineraryDay']>[1];
+    const created = await uc.createItineraryDay(
+      c.get('adminSession'),
+      body,
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data: created }, 201);
+  });
+
   app.put('/itinerary/:id', async (c) => {
     const uc = buildUseCases(c.env);
     const body = (await c.req.json()) as Parameters<AdminUseCases['updateItineraryDay']>[2];
@@ -547,6 +588,16 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
       c.get('adminSession'),
       c.req.param('id'),
       body,
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true });
+  });
+
+  app.delete('/itinerary/:id', async (c) => {
+    const uc = buildUseCases(c.env);
+    await uc.deleteItineraryDay(
+      c.get('adminSession'),
+      c.req.param('id'),
       getClientIp(c.req.raw)
     );
     return c.json({ success: true });

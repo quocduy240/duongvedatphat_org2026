@@ -60,3 +60,29 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Crisp A4 full-color printing for /lich-trinh-pdf */
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+.pdf-break-avoid {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  html, body {
+    background: #FAF7F2 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    font-size: 13px !important;
+  }
+
+  .print-exact {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+

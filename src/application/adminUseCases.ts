@@ -15,9 +15,11 @@ import type {
   ContentRepository,
   EmailPort,
   GoogleOAuthPort,
+  GoogleSheetsPort,
   StoragePort,
   TourRepository,
 } from '../domain/repositories';
+import { bookingEntityToSheetRow } from './googleSheetsUseCases';
 import {
   buildUtf8BomCsv,
   calculateBookingFinancials,
@@ -101,7 +103,8 @@ export class AdminUseCases {
     private readonly emailService: EmailPort,
     private readonly adminInitialPassword?: string,
     private readonly googleOAuth?: GoogleOAuthPort,
-    private readonly allowFirstLoginWithoutEmailOtp = false
+    private readonly allowFirstLoginWithoutEmailOtp = false,
+    private readonly googleSheets?: GoogleSheetsPort
   ) {}
 
   /**
@@ -836,6 +839,22 @@ export class AdminUseCases {
         ip_address: remoteIp,
       }),
     ]);
+
+    if (this.googleSheets?.isConfigured() && this.googleSheets.upsertBookingRowByCode) {
+      try {
+        const updatedBooking = {
+          ...existing.booking,
+          booking_status: bookingStatus ?? existing.booking.booking_status,
+          admin_note:
+            patch.admin_note !== undefined
+              ? patch.admin_note.trim().slice(0, 1000)
+              : existing.booking.admin_note,
+        };
+        await this.googleSheets.upsertBookingRowByCode(bookingEntityToSheetRow(updatedBooking));
+      } catch {
+        // Non-blocking sync to Google Sheets
+      }
+    }
   }
 
   async recordPayment(
@@ -892,6 +911,19 @@ export class AdminUseCases {
         ip_address: remoteIp,
       }),
     ]);
+
+    if (this.googleSheets?.isConfigured() && this.googleSheets.upsertBookingRowByCode) {
+      try {
+        const updatedBooking = {
+          ...details.booking,
+          paid_amount_vnd: financials.paidAmountVnd,
+          payment_status: financials.paymentStatus,
+        };
+        await this.googleSheets.upsertBookingRowByCode(bookingEntityToSheetRow(updatedBooking));
+      } catch {
+        // Non-blocking sync to Google Sheets
+      }
+    }
 
     return {
       payment,

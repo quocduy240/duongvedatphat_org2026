@@ -8,6 +8,7 @@ import {
   HandlePaymentWebhookUseCase,
 } from './application/paymentUseCases';
 import { DomainError, PublicUseCases } from './application/publicUseCases';
+import { GoogleSheetsUseCases } from './application/googleSheetsUseCases';
 import { SeoUseCases } from './application/seoUseCases';
 import { SubscriberUseCases } from './application/subscriberUseCases';
 import { BuildVisaPackUseCase } from './application/visaPackUseCases';
@@ -32,6 +33,7 @@ import {
   extractCookieValue,
 } from './infrastructure/crypto/jwt';
 import { WorkersEmailAdapter } from './infrastructure/email/emailService';
+import { WorkersGoogleSheetsAdapter } from './infrastructure/google/googleSheetsService';
 import { applySecurityHeaders } from './infrastructure/http/securityHeaders';
 import { WorkersTelegramAdapter } from './infrastructure/notifications/telegramService';
 import {
@@ -82,6 +84,16 @@ function buildGoogleOAuthService(env: WorkerBindings): WorkersGoogleOAuthAdapter
   return new WorkersGoogleOAuthAdapter({
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
+  });
+}
+
+function buildGoogleSheetsService(env: WorkerBindings): WorkersGoogleSheetsAdapter {
+  return new WorkersGoogleSheetsAdapter({
+    serviceAccountEmail: env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+    privateKeyPem: env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY,
+    spreadsheetId: env.GOOGLE_SHEET_ID,
+    sheetTabName: env.GOOGLE_SHEET_TAB,
+    ownerEmail: env.GOOGLE_SHEET_OWNER_EMAIL ?? 'thanhthatthanhphat@gmail.com',
   });
 }
 
@@ -141,7 +153,18 @@ function buildPublicUseCases(env: WorkerBindings): PublicUseCases {
     turnstileConfig.site_key,
     buildEmailService(env),
     env.BOOKING_NOTIFY_EMAIL ?? DEFAULT_BOOKING_NOTIFY_EMAILS,
-    new D1DepartureRepository(env.DB)
+    new D1DepartureRepository(env.DB),
+    buildGoogleSheetsService(env)
+  );
+}
+
+function buildGoogleSheetsUseCases(env: WorkerBindings): GoogleSheetsUseCases {
+  return new GoogleSheetsUseCases(
+    buildGoogleSheetsService(env),
+    new D1TourRepository(env.DB),
+    new D1BookingRepository(env.DB),
+    new D1AdminRepository(env.DB),
+    new KvCacheAdapter(env.KV)
   );
 }
 
@@ -226,7 +249,8 @@ function buildAdminUseCases(env: WorkerBindings): AdminUseCases {
     buildEmailService(env),
     env.ADMIN_INITIAL_PASSWORD,
     buildGoogleOAuthService(env),
-    env.ALLOW_FIRST_LOGIN_WITHOUT_EMAIL_OTP === 'true'
+    env.ALLOW_FIRST_LOGIN_WITHOUT_EMAIL_OTP === 'true',
+    buildGoogleSheetsService(env)
   );
 }
 
@@ -343,6 +367,7 @@ app.route(
     buildVisaPackUseCase,
     buildDepartureCrmUseCases,
     buildSubscriberUseCases,
+    buildGoogleSheetsUseCases,
   })
 );
 

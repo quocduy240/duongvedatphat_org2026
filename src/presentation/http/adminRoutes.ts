@@ -9,6 +9,7 @@ import {
   HandlePaymentWebhookUseCase,
 } from '../../application/paymentUseCases';
 import { DomainError } from '../../application/publicUseCases';
+import { GoogleSheetsUseCases } from '../../application/googleSheetsUseCases';
 import { SubscriberUseCases } from '../../application/subscriberUseCases';
 import { BuildVisaPackUseCase } from '../../application/visaPackUseCases';
 import {
@@ -46,6 +47,7 @@ export interface AdminRouteFactories {
   buildVisaPackUseCase: (env: WorkerAppEnv['Bindings']) => BuildVisaPackUseCase;
   buildDepartureCrmUseCases: (env: WorkerAppEnv['Bindings']) => DepartureCrmUseCases;
   buildSubscriberUseCases: (env: WorkerAppEnv['Bindings']) => SubscriberUseCases;
+  buildGoogleSheetsUseCases: (env: WorkerAppEnv['Bindings']) => GoogleSheetsUseCases;
 }
 
 export function createAdminRoutes(factories: AdminRouteFactories) {
@@ -636,6 +638,53 @@ export function createAdminRoutes(factories: AdminRouteFactories) {
   app.delete('/announcements/:id', async (c) => {
     const uc = buildUseCases(c.env);
     await uc.deleteAnnouncement(c.get('adminSession'), c.req.param('id'), getClientIp(c.req.raw));
+    return c.json({ success: true });
+  });
+
+  // Google Sheets & Drive Read-Only Sync Integration
+  app.get('/sheets/status', async (c) => {
+    const sheetsUc = factories.buildGoogleSheetsUseCases(c.env);
+    const data = await sheetsUc.getOverview();
+    c.header('Cache-Control', 'no-store, max-age=0');
+    return c.json({ success: true, data });
+  });
+
+  app.post('/sheets/lock-readonly', async (c) => {
+    const sheetsUc = factories.buildGoogleSheetsUseCases(c.env);
+    const data = await sheetsUc.ensureHeaderAndReadOnlyLock(
+      c.get('adminSession'),
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data });
+  });
+
+  app.post('/sheets/sync-all', async (c) => {
+    const sheetsUc = factories.buildGoogleSheetsUseCases(c.env);
+    const data = await sheetsUc.syncMissingBookings(
+      c.get('adminSession'),
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data });
+  });
+
+  app.post('/sheets/viewers', async (c) => {
+    const sheetsUc = factories.buildGoogleSheetsUseCases(c.env);
+    const body = (await c.req.json()) as { email?: string };
+    const data = await sheetsUc.grantReadOnlyViewer(
+      c.get('adminSession'),
+      body.email ?? '',
+      getClientIp(c.req.raw)
+    );
+    return c.json({ success: true, data }, 201);
+  });
+
+  app.delete('/sheets/viewers/:permissionId', async (c) => {
+    const sheetsUc = factories.buildGoogleSheetsUseCases(c.env);
+    await sheetsUc.revokeViewerPermission(
+      c.get('adminSession'),
+      c.req.param('permissionId'),
+      getClientIp(c.req.raw)
+    );
     return c.json({ success: true });
   });
 

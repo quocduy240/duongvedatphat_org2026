@@ -6,6 +6,7 @@ import {
   CalendarRange,
   ClipboardList,
   CreditCard,
+  FileSpreadsheet,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -31,6 +32,7 @@ import { AdminBookingsTab } from './AdminBookingsTab';
 import { AdminCmsTab } from './AdminCmsTab';
 import { AdminCrmTab } from './AdminCrmTab';
 import { AdminDeparturesTab } from './AdminDeparturesTab';
+import { AdminGoogleSheetsTab } from './AdminGoogleSheetsTab';
 import { AdminSubscribersTab } from './AdminSubscribersTab';
 import { AdminSuperUsersTab } from './AdminSuperUsersTab';
 import { AdminWebhooksTab } from './AdminWebhooksTab';
@@ -41,6 +43,7 @@ type AdminTabId =
   | 'bookings'
   | 'crm'
   | 'subscribers'
+  | 'sheets'
   | 'webhooks'
   | 'cms'
   | 'super_users';
@@ -152,6 +155,7 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
     { id: 'bookings', label: 'Phiếu giữ chỗ & Visa', icon: ClipboardList },
     { id: 'crm', label: 'Khách hàng CRM', icon: Users },
     { id: 'subscribers', label: 'Email nhận lịch trình', icon: Mail },
+    { id: 'sheets', label: 'Google Sheet', icon: FileSpreadsheet },
     { id: 'webhooks', label: 'Đối soát chuyển khoản', icon: CreditCard },
     { id: 'cms', label: 'Nội dung & Cẩm nang', icon: BookOpen },
     { id: 'super_users', label: 'Quản trị & Nhật ký', icon: Shield, superOnly: true },
@@ -472,6 +476,8 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
           {activeTab === 'crm' && <AdminCrmTab />}
 
           {activeTab === 'subscribers' && <AdminSubscribersTab />}
+
+          {activeTab === 'sheets' && <AdminGoogleSheetsTab currentRole={adminUser.role} />}
 
           {activeTab === 'webhooks' && <AdminWebhooksTab />}
 

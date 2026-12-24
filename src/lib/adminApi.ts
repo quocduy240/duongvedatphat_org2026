@@ -596,3 +596,78 @@ export function broadcastItineraryEmail(payload: {
   });
 }
 
+export interface GoogleSheetViewerItem {
+  id: string;
+  email: string;
+  display_name: string | null;
+  role: string;
+  type: string;
+}
+
+export interface GoogleSheetsOverviewResponse {
+  status: {
+    configured: boolean;
+    service_account_email: string | null;
+    owner_email: string;
+    spreadsheet_id: string | null;
+    spreadsheet_url: string | null;
+    spreadsheet_title: string | null;
+    sheet_tab_name: string | null;
+    sheet_locked_read_only: boolean;
+    connected: boolean;
+    error?: string;
+  };
+  last_sync: {
+    last_synced_at: string;
+    booking_code: string;
+    synced: boolean;
+    error?: string;
+  } | null;
+  total_bookings_in_db: number;
+  viewers: GoogleSheetViewerItem[];
+  viewers_error?: string;
+}
+
+export function getGoogleSheetsOverview(): Promise<GoogleSheetsOverviewResponse> {
+  return adminFetchJson<GoogleSheetsOverviewResponse>('/api/v1/admin/sheets/status');
+}
+
+export function lockGoogleSheetReadOnly(): Promise<{
+  sheet_tab_name: string;
+  header_initialized: boolean;
+  protection_applied: boolean;
+}> {
+  return adminFetchJson('/api/v1/admin/sheets/lock-readonly', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function syncAllBookingsToGoogleSheet(): Promise<{
+  total_bookings: number;
+  already_synced: number;
+  newly_appended: number;
+}> {
+  return adminFetchJson('/api/v1/admin/sheets/sync-all', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function grantGoogleSheetReadOnlyViewer(email: string): Promise<GoogleSheetViewerItem> {
+  return adminFetchJson<GoogleSheetViewerItem>('/api/v1/admin/sheets/viewers', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function revokeGoogleSheetViewer(permissionId: string): Promise<void> {
+  await adminFetchJson<undefined>(
+    `/api/v1/admin/sheets/viewers/${encodeURIComponent(permissionId)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+}
+
+

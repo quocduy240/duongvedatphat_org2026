@@ -14,10 +14,15 @@ import type {
   ContentRepository,
   DepartureRepository,
   EmailPort,
+  GoogleSheetsPort,
   StoragePort,
   TourRepository,
   TurnstilePort,
 } from '../domain/repositories';
+import {
+  SHEETS_LAST_SYNC_KV_KEY,
+  type SheetLastSyncTelemetry,
+} from './googleSheetsUseCases';
 import {
   buildZaloPrefillUrl,
   calculateBookingFinancials,
@@ -69,7 +74,8 @@ export class PublicUseCases {
     private readonly turnstileSiteKey: string,
     private readonly emailService: EmailPort,
     private readonly bookingNotifyEmail: string,
-    private readonly departureRepo?: DepartureRepository
+    private readonly departureRepo?: DepartureRepository,
+    private readonly googleSheets?: GoogleSheetsPort
   ) {}
 
   async getPublicTourBundle(): Promise<PublicTourBundle> {
@@ -373,6 +379,56 @@ export class PublicUseCases {
       emailNotified = false;
     }
 
+    let sheetSynced = false;
+    if (this.googleSheets && this.googleSheets.isConfigured()) {
+      try {
+        const sheetRes = await this.googleSheets.appendBookingRow({
+          bookingCode: booking.booking_code,
+          createdAtIso: booking.created_at,
+          departureCode: codePrefix,
+          contactName: booking.contact_name,
+          contactPhone: booking.contact_phone,
+          contactEmail: booking.contact_email,
+          pilgrimCount: booking.pilgrim_count,
+          roomPreference: booking.room_preference,
+          totalAmountVnd: financials.totalAmountVnd,
+          paidAmountVnd: booking.paid_amount_vnd,
+          paymentStatus: booking.payment_status,
+          bookingStatus: booking.booking_status,
+          passportStatusNote: booking.passport_status_note,
+          specialNote: booking.special_note,
+          adminNote: booking.admin_note,
+        });
+        sheetSynced = sheetRes.synced;
+        await this.cache
+          .putJson(
+            SHEETS_LAST_SYNC_KV_KEY,
+            {
+              last_synced_at: new Date().toISOString(),
+              booking_code: booking.booking_code,
+              synced: sheetRes.synced,
+              error: sheetRes.error,
+            } satisfies SheetLastSyncTelemetry,
+            60 * 60 * 24 * 30
+          )
+          .catch(() => {});
+      } catch (err) {
+        sheetSynced = false;
+        await this.cache
+          .putJson(
+            SHEETS_LAST_SYNC_KV_KEY,
+            {
+              last_synced_at: new Date().toISOString(),
+              booking_code: booking.booking_code,
+              synced: false,
+              error: err instanceof Error ? err.message : 'Lỗi đồng bộ Google Sheet.',
+            } satisfies SheetLastSyncTelemetry,
+            60 * 60 * 24 * 30
+          )
+          .catch(() => {});
+      }
+    }
+
     return {
       booking_code: booking.booking_code,
       contact_name: booking.contact_name,
@@ -390,6 +446,7 @@ export class PublicUseCases {
       coordinator_name: effectiveCoordinatorName,
       coordinator_phone: effectiveCoordinatorPhone,
       email_notified: emailNotified,
+      sheet_synced: sheetSynced,
       created_at: booking.created_at,
     };
   }

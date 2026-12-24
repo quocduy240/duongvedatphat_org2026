@@ -28,6 +28,11 @@ export interface WorkerBindings {
   TELEGRAM_CHAT_ID?: string;
   KYC_RETENTION_DAYS_AFTER_TRIP?: string;
   BACKUP_RETENTION_DAYS?: string;
+  GOOGLE_SERVICE_ACCOUNT_EMAIL?: string;
+  GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?: string;
+  GOOGLE_SHEET_ID?: string;
+  GOOGLE_SHEET_TAB?: string;
+  GOOGLE_SHEET_OWNER_EMAIL?: string;
 }
 
 export interface WorkerAppEnv {

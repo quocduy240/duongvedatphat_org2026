@@ -449,3 +449,77 @@ export interface GoogleOAuthPort {
     redirectUri: string;
   }): Promise<GoogleVerifiedProfile>;
 }
+
+export interface BookingSheetRowPayload {
+  bookingCode: string;
+  createdAtIso: string;
+  departureCode: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string | null;
+  pilgrimCount: number;
+  roomPreference: 'shared' | 'single';
+  totalAmountVnd: number;
+  paidAmountVnd: number;
+  paymentStatus: string;
+  bookingStatus: string;
+  passportStatusNote: string;
+  specialNote: string;
+  adminNote: string;
+}
+
+export interface GoogleSheetViewerPermission {
+  id: string;
+  email: string;
+  display_name: string | null;
+  role: string;
+  type: string;
+}
+
+export interface GoogleSheetStatusInfo {
+  configured: boolean;
+  service_account_email: string | null;
+  owner_email: string;
+  spreadsheet_id: string | null;
+  spreadsheet_url: string | null;
+  spreadsheet_title: string | null;
+  sheet_tab_name: string | null;
+  sheet_locked_read_only: boolean;
+  connected: boolean;
+  error?: string;
+}
+
+export interface GoogleSheetsPort {
+  isConfigured(): boolean;
+  getConfigSummary(): {
+    configured: boolean;
+    serviceAccountEmail: string | null;
+    ownerEmail: string;
+    spreadsheetId: string | null;
+    spreadsheetUrl: string | null;
+    sheetTabName: string | null;
+  };
+  inspectSpreadsheet(): Promise<GoogleSheetStatusInfo>;
+  ensureHeaderAndProtection(): Promise<{
+    sheetTabName: string;
+    headerInitialized: boolean;
+    protectionApplied: boolean;
+  }>;
+  appendBookingRow(payload: BookingSheetRowPayload): Promise<{
+    synced: boolean;
+    updatedRange?: string;
+    error?: string;
+  }>;
+  upsertBookingRowByCode?(payload: BookingSheetRowPayload): Promise<{
+    synced: boolean;
+    action: 'updated' | 'appended' | 'skipped';
+    error?: string;
+  }>;
+  listExistingBookingCodes(): Promise<Set<string>>;
+  appendMultipleBookingRows(rows: BookingSheetRowPayload[]): Promise<{
+    appendedCount: number;
+  }>;
+  listReadOnlyViewers(): Promise<GoogleSheetViewerPermission[]>;
+  grantReadOnlyViewer(email: string): Promise<GoogleSheetViewerPermission>;
+  revokeViewerPermission(permissionId: string): Promise<void>;
+}

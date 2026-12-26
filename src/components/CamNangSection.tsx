@@ -1,8 +1,10 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Calendar,
-  ExternalLink,
+  Clock,
+  ListVideo,
   MapPin,
   Play,
   X,
@@ -13,13 +15,20 @@ import {
   getDayLabelFromDayNumber,
 } from '../data/publicContentFallback';
 import {
+  getArticleEditorialMeta,
+  THAY_HUYEN_DIEU_FOUR_SECRETS,
+} from '../data/dharmaTeachingsData';
+import { resolveArticleVideoSeo } from '../domain/videoChapters';
+import {
   fetchPublicArticleBySlug,
   getArticleCategoryLabel,
   type PublicArticleSummary,
 } from '../lib/publicApi';
 import { buildArticleSharePayload } from '../lib/socialShare';
-import { LotusMark } from './BuddhistMotifs';
+import { EditorialCoverImage } from './EditorialCoverImage';
+import { EditorialMarkdown } from './EditorialMarkdown';
 import { QuickShareButton, SocialShareBar } from './SocialShareBar';
+import { YouTubeChapterPlayer } from './YouTubeChapterPlayer';
 
 interface CamNangSectionProps {
   holySites: HolySiteEntity[];
@@ -33,92 +42,10 @@ interface CamNangSectionProps {
 
 const CATEGORY_TABS: Array<{ id: 'all' | ArticleCategory; label: string }> = [
   { id: 'all', label: 'Tất cả tư liệu' },
-  { id: 'cam_nang', label: 'Cẩm nang' },
+  { id: 'tu_tap', label: 'Mật pháp & Tu tập' },
   { id: 'lich_su', label: 'Lịch sử Thánh tích' },
-  { id: 'tu_tap', label: 'Tu tập' },
+  { id: 'cam_nang', label: 'Cẩm nang' },
 ];
-
-function VideoThumbnail({
-  videoId,
-  title,
-  compact = false,
-}: {
-  videoId: string | null;
-  title: string;
-  compact?: boolean;
-}) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (!videoId || imgFailed) {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#4A1715] via-[#6E2220] to-[#8C4D17] text-[#FAF7F2] p-5 text-center">
-        <LotusMark className="w-9 h-9 text-[#DFB262] mb-2 opacity-90" />
-        <p className="font-serif text-base sm:text-lg font-medium line-clamp-2 max-w-xs">
-          {title}
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-      alt={`Ảnh tư liệu video: ${title}`}
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setImgFailed(true)}
-      className={`w-full h-full object-cover transition-transform duration-500 ease-out ${
-        compact ? 'group-hover:scale-[1.03]' : ''
-      }`}
-    />
-  );
-}
-
-/**
- * Safely renders simple markdown paragraphs (**bold** and [label](https://...))
- * using React nodes only — zero raw HTML injection.
- */
-function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
-  const tokenRegex = /(\*\*[^*]+\*\*|\[[^\]]+\]\(https:\/\/[^)]+\))/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = tokenRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
-    }
-    const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(
-        <strong key={`b-${match.index}`} className="font-semibold text-[#2A1E17]">
-          {token.slice(2, -2)}
-        </strong>
-      );
-    } else if (token.startsWith('[')) {
-      const linkMatch = /^\[([^\]]+)\]\((https:\/\/[^)]+)\)$/.exec(token);
-      if (linkMatch) {
-        nodes.push(
-          <a
-            key={`a-${match.index}`}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#6E2220] underline underline-offset-4 decoration-[#C9963B] hover:text-[#965310] transition-colors"
-          >
-            {linkMatch[1]}
-          </a>
-        );
-      }
-    }
-    lastIndex = match.index + token.length;
-  }
-
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
-  }
-  return nodes;
-}
 
 export function CamNangSection({
   holySites,
@@ -133,22 +60,24 @@ export function CamNangSection({
   const [activeCategory, setActiveCategory] = useState<'all' | ArticleCategory>('all');
   const [loadedArticle, setLoadedArticle] = useState<ArticleEntity | null>(null);
   const [loadingArticle, setLoadingArticle] = useState(false);
-  const [playVideoInModal, setPlayVideoInModal] = useState(false);
 
   const filteredArticles = articles.filter((art) =>
     activeCategory === 'all' ? true : art.category === activeCategory
   );
 
+  // 3-Tier Editorial Salience: show Lead Featured Essay on 'all' tab
+  const showLeadFeature = activeCategory === 'all' && filteredArticles.length > 1;
+  const leadArticle = showLeadFeature ? filteredArticles[0] : null;
+  const gridArticles = showLeadFeature ? filteredArticles.slice(1) : filteredArticles;
+
   useEffect(() => {
     if (!activeArticleSlug) {
       setLoadedArticle(null);
-      setPlayVideoInModal(false);
       return;
     }
 
     let cancelled = false;
     setLoadingArticle(true);
-    setPlayVideoInModal(false);
 
     fetchPublicArticleBySlug(activeArticleSlug)
       .then((art) => {
@@ -178,6 +107,16 @@ export function CamNangSection({
   const linkedSite = loadedArticle?.linked_holy_site_code
     ? sites.find((s) => s.code === loadedArticle.linked_holy_site_code) ?? null
     : null;
+  const modalVideo = loadedArticle ? resolveArticleVideoSeo(loadedArticle) : null;
+  const modalMeta = loadedArticle
+    ? getArticleEditorialMeta(loadedArticle.slug, loadedArticle.content_markdown)
+    : null;
+
+  const leadSite = leadArticle?.linked_holy_site_code
+    ? sites.find((s) => s.code === leadArticle.linked_holy_site_code) ?? null
+    : null;
+  const leadMeta = leadArticle ? getArticleEditorialMeta(leadArticle.slug) : null;
+  const leadVideo = leadArticle ? resolveArticleVideoSeo(leadArticle) : null;
 
   return (
     <section id="cam-nang" className="py-14 sm:py-20 lg:py-24">
@@ -186,22 +125,19 @@ export function CamNangSection({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
             <p className="text-xs sm:text-sm font-medium text-[#965310] tracking-wide">
-              Cẩm Nang Hành Hương &amp; Tư Liệu Video
+              Cẩm Nang Hành Hương &amp; Pháp Thoại Thầy Thích Huyền Diệu
             </p>
             <h2 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-[2.65rem] font-semibold text-[#2A1E17] leading-tight">
               Hiểu sâu Thánh tích để bước chân thêm tỉnh thức
             </h2>
             <p className="mt-3 text-base leading-relaxed text-[#57473D]">
-              Tuyển chọn tư liệu lịch sử An Việt Nam Phật Quốc Tự, kỳ tích Lâm Tỳ Ni và hướng dẫn
-              thực hành chiêm bái từ kênh{' '}
-              <span className="font-medium text-[#2A1E17]">
-                Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official
-              </span>
-              .
+              Tuyển tập chuyên khảo về mật pháp tu tập của Hòa thượng Thích Huyền Diệu, lịch sử An
+              Việt Nam Phật Quốc Tự, kỳ tích Lâm Tỳ Ni và các Thánh tích trên tuyến Đầu Xuân 2027 —
+              đi kèm video chuẩn hóa có mục lục mốc thời gian xem nhanh.
             </p>
           </div>
 
-          {/* Category Filter Tabs — Strictly Single-Row on Desktop & Horizontal Scroll on Narrow Mobile */}
+          {/* Category Filter Tabs — Strictly Single-Row */}
           <div
             role="tablist"
             aria-label="Lọc cẩm nang theo chuyên mục"
@@ -209,6 +145,10 @@ export function CamNangSection({
           >
             {CATEGORY_TABS.map((tab) => {
               const active = activeCategory === tab.id;
+              const count =
+                tab.id === 'all'
+                  ? articles.length
+                  : articles.filter((a) => a.category === tab.id).length;
               return (
                 <button
                   key={tab.id}
@@ -216,32 +156,183 @@ export function CamNangSection({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveCategory(tab.id)}
-                  className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                     active
                       ? 'bg-[#FAF7F2] text-[#6E2220] shadow-xs'
                       : 'text-[#57473D] hover:text-[#2A1E17]'
                   }`}
                 >
-                  {tab.label}
+                  {tab.label} ({count})
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* 6-Article Curatorial Grid with Privacy-First Video Facade & Equal-Height Cards */}
-        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 lg:gap-8 items-stretch">
-          {filteredArticles.map((art) => {
+        {/* 4-Column Hairline Editorial Strip: 4 Mật Pháp Cốt Lõi Thầy Thích Huyền Diệu */}
+        <div className="mt-9 rounded-lg border border-[#E4D9C8] bg-[#F6F0E6]/70 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E4D9C8] flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs sm:text-sm font-semibold text-[#2A1E17]">
+              Tóm lược 4 Mật Pháp Cốt Lõi từ Hòa thượng Thích Huyền Diệu
+            </p>
+            <p className="text-xs text-[#7A6A5F]">
+              Nguồn pháp thoại: Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E4D9C8]">
+            {THAY_HUYEN_DIEU_FOUR_SECRETS.map((pillar) => (
+              <a
+                key={pillar.order}
+                href={`/cam-nang/${encodeURIComponent(pillar.articleSlug)}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenArticle(pillar.articleSlug);
+                }}
+                className="group p-5 flex flex-col justify-between hover:bg-[#FAF7F2] transition-colors text-left"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-serif text-xl font-semibold text-[#B86B1A] tabular-nums">
+                      {pillar.order}
+                    </span>
+                    <span className="text-[11px] font-medium text-[#965310]">{pillar.label}</span>
+                  </div>
+                  <h3 className="mt-2 font-serif text-lg font-semibold text-[#2A1E17] group-hover:text-[#6E2220] leading-snug transition-colors">
+                    {pillar.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#57473D] line-clamp-3">
+                    {pillar.summary}
+                  </p>
+                </div>
+
+                <span className="mt-4 pt-3 border-t border-[#E4D9C8]/70 inline-flex items-center justify-between gap-2 text-xs font-medium text-[#6E2220]">
+                  <span>Đọc bài chuyên sâu</span>
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+
+        {/* Tier 1 — Lead Featured Essay Spotlight (only on 'all' tab) */}
+        {leadArticle && leadMeta && (
+          <article className="mt-9 group rounded-lg border border-[#E4D9C8] bg-[#FAF7F2] overflow-hidden grid grid-cols-1 lg:grid-cols-12 hover:border-[#C9963B] transition-colors">
+            <a
+              href={`/cam-nang/${encodeURIComponent(leadArticle.slug)}`}
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenArticle(leadArticle.slug);
+              }}
+              aria-label={`Đọc bài tiêu điểm: ${leadArticle.title}`}
+              className="lg:col-span-7 relative aspect-[16/9] lg:aspect-auto lg:min-h-[360px] block overflow-hidden bg-[#2A1E17]"
+            >
+              <EditorialCoverImage
+                thumbnailUrl={leadArticle.thumbnail_url}
+                youtubeVideoId={leadArticle.youtube_video_id}
+                title={leadArticle.title}
+                hoverZoom
+              />
+              {leadVideo && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 flex items-center justify-center"
+                >
+                  <span className="w-14 h-14 rounded-full bg-[#6E2220]/90 text-[#FAF7F2] flex items-center justify-center border border-[#DFB262]/60 group-hover:scale-105 group-hover:bg-[#551917] transition-transform duration-200">
+                    <Play className="w-6 h-6 fill-current ml-0.5" />
+                  </span>
+                </span>
+              )}
+              <span className="absolute bottom-3 left-4 right-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#FAF7F2]/95">
+                <span className="font-medium">
+                  Bài tiêu điểm · {getArticleCategoryLabel(leadArticle.category)}
+                </span>
+                {leadVideo && leadVideo.chapters.length > 0 && (
+                  <span className="inline-flex items-center gap-1 tabular-nums text-[#FAF7F2]/90">
+                    <ListVideo className="w-3.5 h-3.5 text-[#DFB262]" />
+                    <span>
+                      {leadVideo.chapters.length} mốc video · {leadVideo.durationLabel}
+                    </span>
+                  </span>
+                )}
+              </span>
+            </a>
+
+            <div className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#965310] font-medium">
+                  <span>{leadSite ? leadSite.name : 'Tứ Động Tâm Ấn Độ – Nepal'}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums text-[#7A6A5F]">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>{leadMeta.readingMinutes} phút đọc</span>
+                  </span>
+                </div>
+
+                <h3 className="mt-2.5 font-serif text-2xl sm:text-[1.75rem] font-semibold text-[#2A1E17] leading-snug">
+                  <a
+                    href={`/cam-nang/${encodeURIComponent(leadArticle.slug)}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenArticle(leadArticle.slug);
+                    }}
+                    className="hover:text-[#6E2220] transition-colors"
+                  >
+                    {leadArticle.title}
+                  </a>
+                </h3>
+
+                <p className="mt-3 text-sm leading-relaxed text-[#57473D]">
+                  {leadArticle.excerpt}
+                </p>
+
+                {leadMeta.keyTakeaways.length > 0 && (
+                  <ul className="mt-4 pt-3.5 border-t border-[#E4D9C8] space-y-2 text-xs text-[#3F2F26]">
+                    {leadMeta.keyTakeaways.slice(0, 2).map((point, idx) => (
+                      <li key={idx} className="flex items-start gap-2 leading-relaxed">
+                        <span
+                          aria-hidden="true"
+                          className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#B86B1A] shrink-0"
+                        />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-[#E4D9C8] flex items-center justify-between gap-3">
+                <QuickShareButton payload={buildArticleSharePayload(leadArticle)} />
+                <a
+                  href={`/cam-nang/${encodeURIComponent(leadArticle.slug)}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpenArticle(leadArticle.slug);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm font-medium hover:bg-[#551917] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Đọc &amp; xem mốc video</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+          </article>
+        )}
+
+        {/* Tier 2 — Curated 3-Column Editorial Grid */}
+        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 lg:gap-8 items-stretch">
+          {gridArticles.map((art) => {
             const site = art.linked_holy_site_code
               ? sites.find((s) => s.code === art.linked_holy_site_code)
               : null;
+            const meta = getArticleEditorialMeta(art.slug);
+            const video = resolveArticleVideoSeo(art);
 
             return (
               <article
                 key={art.id}
                 className="group h-full bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] overflow-hidden flex flex-col transition-colors duration-200 hover:border-[#C9963B]"
               >
-                {/* Privacy-First Click-to-Load Thumbnail Facade */}
                 <a
                   href={`/cam-nang/${encodeURIComponent(art.slug)}`}
                   onClick={(e) => {
@@ -251,33 +342,50 @@ export function CamNangSection({
                   aria-label={`Đọc bài và xem video: ${art.title}`}
                   className="relative aspect-[16/9] overflow-hidden bg-[#2A1E17] text-left block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B86B1A]"
                 >
-                  <VideoThumbnail videoId={art.youtube_video_id} title={art.title} compact />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#2A1E17]/75 via-[#2A1E17]/15 to-transparent" />
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center"
-                  >
-                    <span className="w-12 h-12 rounded-full bg-[#6E2220]/90 text-[#FAF7F2] flex items-center justify-center border border-[#FAF7F2]/30 group-hover:scale-105 group-hover:bg-[#551917] transition-transform duration-200">
-                      <Play className="w-5 h-5 fill-current ml-0.5" />
+                  <EditorialCoverImage
+                    thumbnailUrl={art.thumbnail_url}
+                    youtubeVideoId={art.youtube_video_id}
+                    title={art.title}
+                    hoverZoom
+                  />
+                  {video && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 flex items-center justify-center"
+                    >
+                      <span className="w-11 h-11 rounded-full bg-[#6E2220]/90 text-[#FAF7F2] flex items-center justify-center border border-[#DFB262]/50 group-hover:scale-105 group-hover:bg-[#551917] transition-transform duration-200">
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      </span>
                     </span>
-                  </span>
+                  )}
                   <span className="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between gap-2 text-[11px] text-[#FAF7F2]/95">
-                    <span className="font-medium">{getArticleCategoryLabel(art.category)}</span>
+                    <span className="font-medium truncate">
+                      {getArticleCategoryLabel(art.category)}
+                    </span>
                     {art.linked_day_numbers.length > 0 && (
-                      <span className="tabular-nums text-[#FAF7F2]/85">
-                        {art.linked_day_numbers.map(getDayLabelFromDayNumber).join(' · ')}
+                      <span className="tabular-nums text-[#FAF7F2]/85 shrink-0">
+                        {art.linked_day_numbers.slice(0, 3).map(getDayLabelFromDayNumber).join(' · ')}
                       </span>
                     )}
                   </span>
                 </a>
 
-                {/* Article Editorial Content */}
                 <div className="p-5 flex-1 flex flex-col justify-between">
                   <div>
-                    <p className="text-xs text-[#965310] font-medium">
-                      {site ? site.name : 'Hành hương Ấn Độ – Nepal'}
-                    </p>
-                    <h3 className="mt-1.5 font-serif text-xl sm:text-[1.4rem] font-semibold text-[#2A1E17] leading-snug">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-[#965310] font-medium truncate">
+                        {site ? site.name : 'Hành hương Ấn Độ – Nepal'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[#7A6A5F] tabular-nums shrink-0">
+                        <BookOpen className="w-3 h-3" />
+                        <span>{meta.readingMinutes} phút</span>
+                        {video && video.chapters.length > 0 && (
+                          <span>· {video.chapters.length} mốc</span>
+                        )}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2 font-serif text-xl sm:text-[1.35rem] font-semibold text-[#2A1E17] leading-snug">
                       <a
                         href={`/cam-nang/${encodeURIComponent(art.slug)}`}
                         onClick={(e) => {
@@ -289,12 +397,13 @@ export function CamNangSection({
                         {art.title}
                       </a>
                     </h3>
+
                     <p className="mt-2 text-sm text-[#57473D] leading-relaxed line-clamp-3">
                       {art.excerpt}
                     </p>
                   </div>
 
-                  <div className="mt-auto pt-4 border-t border-[#E4D9C8] flex items-center justify-between gap-2.5">
+                  <div className="mt-5 pt-4 border-t border-[#E4D9C8] flex items-center justify-between gap-2.5">
                     <QuickShareButton payload={buildArticleSharePayload(art)} />
                     <a
                       href={`/cam-nang/${encodeURIComponent(art.slug)}`}
@@ -315,7 +424,7 @@ export function CamNangSection({
         </div>
       </div>
 
-      {/* Article & Privacy-First Video Reader Modal */}
+      {/* Article & Standardized Video Chapter Modal (for inline previews if triggered) */}
       {activeArticleSlug && (
         <div
           role="dialog"
@@ -328,7 +437,6 @@ export function CamNangSection({
             className="w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden bg-[#FAF7F2] rounded-t-xl sm:rounded-xl border border-[#E4D9C8]"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Top Bar */}
             <div className="shrink-0 px-5 sm:px-7 py-3.5 border-b border-[#E4D9C8] bg-[#F2EBE0]/65 flex items-center justify-between gap-4">
               <p className="text-xs font-medium text-[#965310] truncate">
                 {loadedArticle
@@ -345,7 +453,6 @@ export function CamNangSection({
               </button>
             </div>
 
-            {/* Inner Scrollable Content Pane (Zero Corner Clipping) */}
             <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-7">
               {loadingArticle && !loadedArticle ? (
                 <div className="py-12 text-center text-sm text-[#7A6A5F]">
@@ -360,71 +467,20 @@ export function CamNangSection({
                     {loadedArticle.title}
                   </h3>
 
-                  {/* Click-to-Load Privacy-First YouTube-NoCookie Player */}
-                  {loadedArticle.youtube_video_id && (
+                  {modalVideo && (
                     <div className="mt-5">
-                      <div className="relative aspect-[16/9] rounded-lg overflow-hidden border border-[#E4D9C8] bg-[#1C1410]">
-                        {playVideoInModal ? (
-                          <iframe
-                            src={`https://www.youtube-nocookie.com/embed/${loadedArticle.youtube_video_id}?autoplay=1&rel=0`}
-                            title={loadedArticle.title}
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                            className="w-full h-full border-0"
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setPlayVideoInModal(true)}
-                            className="group relative w-full h-full block text-left focus-visible:outline-2 focus-visible:outline-[#B86B1A]"
-                          >
-                            <VideoThumbnail
-                              videoId={loadedArticle.youtube_video_id}
-                              title={loadedArticle.title}
-                            />
-                            <div className="absolute inset-0 bg-[#2A1E17]/40 group-hover:bg-[#2A1E17]/30 transition-colors flex flex-col items-center justify-center gap-3 p-4 text-center">
-                              <span className="w-16 h-16 rounded-full bg-[#6E2220] text-[#FAF7F2] flex items-center justify-center border-2 border-[#FAF7F2]/50 group-hover:scale-105 transition-transform">
-                                <Play className="w-7 h-7 fill-current ml-1" />
-                              </span>
-                              <span className="text-xs sm:text-sm font-medium text-[#FAF7F2] bg-[#2A1E17]/75 px-3.5 py-1.5 rounded">
-                                Nhấn để phát video tư liệu
-                              </span>
-                            </div>
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7A6A5F]">
-                        <span>
-                          Nguồn: {loadedArticle.source_channel || 'Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official'}
-                        </span>
-                        {loadedArticle.source_url && (
-                          <a
-                            href={loadedArticle.source_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[#6E2220] hover:underline"
-                          >
-                            <span>Mở trên YouTube</span>
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        )}
-                      </div>
+                      <YouTubeChapterPlayer
+                        video={modalVideo}
+                        thumbnailUrl={loadedArticle.thumbnail_url}
+                        figureLabel={modalMeta?.figureLabel}
+                        figureCaption={modalMeta?.figureCaption}
+                        compact
+                      />
                     </div>
                   )}
 
-                  {/* Editorial Prose Body */}
-                  <div className="mt-6 space-y-4 text-sm sm:text-base leading-relaxed text-[#3F2F26] max-w-prose">
-                    {loadedArticle.content_markdown
-                      .split(/\n\n+/)
-                      .map((paragraph, idx) => (
-                        <Fragment key={idx}>
-                          <p>{renderInlineMarkdown(paragraph.trim())}</p>
-                        </Fragment>
-                      ))}
-                  </div>
+                  <EditorialMarkdown markdown={loadedArticle.content_markdown} className="mt-6" />
 
-                  {/* 1-Tap Social Share inside Modal */}
                   <SocialShareBar
                     payload={buildArticleSharePayload(loadedArticle)}
                     heading="Chia sẻ bài viết này"
@@ -432,7 +488,6 @@ export function CamNangSection({
                     className="mt-6"
                   />
 
-                  {/* 2-Way Cross-Links Back to Sacred Site & Itinerary Days */}
                   {(linkedSite || loadedArticle.linked_day_numbers.length > 0) && (
                     <div className="mt-7 pt-5 border-t border-[#E4D9C8] space-y-3">
                       <p className="text-xs font-medium text-[#965310] tracking-wide">

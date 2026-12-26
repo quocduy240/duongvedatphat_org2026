@@ -427,7 +427,7 @@ export function getArticleCategoryLabel(category: ArticleCategory): string {
     case 'lich_su':
       return 'Lịch sử Thánh tích';
     case 'tu_tap':
-      return 'Tu tập';
+      return 'Mật pháp & Tu tập';
     default:
       return 'Cẩm nang';
   }

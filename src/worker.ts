@@ -454,6 +454,32 @@ app.get('/robots.txt', (c) => {
   });
 });
 
+app.get('/llms.txt', async (c) => {
+  const seoUc = buildSeoUseCases(c.env);
+  const body = await seoUc.getLlmsTxt();
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+});
+
+app.get('/llms-full.txt', async (c) => {
+  const seoUc = buildSeoUseCases(c.env);
+  const body = await seoUc.getLlmsFullTxt();
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+});
+
 // Serve SPA static assets, inject dynamic SEO/OG/JSON-LD on public HTML pages & attach CSP headers
 app.all('*', async (c) => {
   const reqUrl = new URL(c.req.url);

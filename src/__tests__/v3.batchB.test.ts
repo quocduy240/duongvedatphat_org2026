@@ -423,16 +423,16 @@ describe('Module D — SEO / GEO, Sitemap, Robots & XSS-Safe JSON-LD', () => {
     const sacredMeta = await seoUc.resolvePageHeadMetadata('/thanh-tich/lam-ty-ni');
     expect(sacredMeta.canonicalUrl).toBe('https://duongvedatphat.org/thanh-tich/lam-ty-ni');
     expect(sacredMeta.title).toContain('Lâm Tỳ Ni');
-    expect(sacredMeta.jsonLdBlocks).toHaveLength(1);
+    expect(sacredMeta.jsonLdBlocks).toHaveLength(2);
 
     const articleMeta = await seoUc.resolvePageHeadMetadata(
       '/cam-nang/ky-tich-lam-ty-ni-hong-hac'
     );
     expect(articleMeta.ogType).toBe('article');
     expect(articleMeta.title).toContain('Kỳ tích Lâm Tỳ Ni');
-    expect(articleMeta.jsonLdBlocks).toHaveLength(1);
+    expect(articleMeta.jsonLdBlocks).toHaveLength(3);
 
     const homeMeta = await seoUc.resolvePageHeadMetadata('/');
-    expect(homeMeta.jsonLdBlocks).toHaveLength(2);
+    expect(homeMeta.jsonLdBlocks).toHaveLength(3);
   });
 });

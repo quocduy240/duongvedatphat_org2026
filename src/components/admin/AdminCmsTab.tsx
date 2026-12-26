@@ -22,6 +22,15 @@ import {
   updateTourConfig,
 } from '../../lib/adminApi';
 import { fetchPublicTourBundle, getArticleCategoryLabel } from '../../lib/publicApi';
+import {
+  extractYouTubeVideoId,
+  formatChaptersToLines,
+  parseChapterLines,
+  resolveArticleVideoSeo,
+  stripVideoTimelineBlock,
+  upsertVideoTimelineBlock,
+} from '../../domain/videoChapters';
+import { AdminVideoTimelineFields } from './AdminVideoTimelineFields';
 
 type CmsSubTab = 'tour' | 'articles' | 'faqs' | 'announcements';
 
@@ -49,6 +58,9 @@ export function AdminCmsTab({ onDataMutated }: AdminCmsTabProps) {
   const [artTitle, setArtTitle] = useState('');
   const [artCategory, setArtCategory] = useState<ArticleCategory>('cam_nang');
   const [artVideoId, setArtVideoId] = useState('');
+  const [artVideoSeoTitle, setArtVideoSeoTitle] = useState('');
+  const [artVideoDuration, setArtVideoDuration] = useState('');
+  const [artVideoTimeline, setArtVideoTimeline] = useState('');
   const [artDays, setArtDays] = useState('');
   const [artSite, setArtSite] = useState('');
   const [artExcerpt, setArtExcerpt] = useState('');
@@ -130,6 +142,9 @@ export function AdminCmsTab({ onDataMutated }: AdminCmsTabProps) {
     setArtTitle('');
     setArtCategory('cam_nang');
     setArtVideoId('');
+    setArtVideoSeoTitle('');
+    setArtVideoDuration('');
+    setArtVideoTimeline('');
     setArtDays('');
     setArtSite('');
     setArtExcerpt('');
@@ -143,10 +158,14 @@ export function AdminCmsTab({ onDataMutated }: AdminCmsTabProps) {
     setArtTitle(art.title);
     setArtCategory(art.category);
     setArtVideoId(art.youtube_video_id ?? '');
+    const resolvedVideo = resolveArticleVideoSeo(art);
+    setArtVideoSeoTitle(resolvedVideo?.seoTitle ?? '');
+    setArtVideoDuration(resolvedVideo?.durationLabel ?? '');
+    setArtVideoTimeline(resolvedVideo ? formatChaptersToLines(resolvedVideo.chapters) : '');
     setArtDays(art.linked_day_numbers.join(','));
     setArtSite(art.linked_holy_site_code ?? '');
     setArtExcerpt(art.excerpt);
-    setArtBody(art.content_markdown);
+    setArtBody(stripVideoTimelineBlock(art.content_markdown));
     setArtStatus(art.status);
   };
 
@@ -159,7 +178,15 @@ export function AdminCmsTab({ onDataMutated }: AdminCmsTabProps) {
       .split(',')
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isInteger(n) && n >= 0 && n <= 12);
-    const cleanVideoId = artVideoId.trim() || null;
+    const cleanVideoId = extractYouTubeVideoId(artVideoId);
+    const chapters = parseChapterLines(artVideoTimeline);
+    const finalMarkdown = cleanVideoId
+      ? upsertVideoTimelineBlock(artBody.trim(), {
+          seoTitle: artVideoSeoTitle.trim(),
+          durationLabel: artVideoDuration.trim(),
+          chapters,
+        })
+      : stripVideoTimelineBlock(artBody.trim());
 
     try {
       if (editingArticleId) {
@@ -172,10 +199,10 @@ export function AdminCmsTab({ onDataMutated }: AdminCmsTabProps) {
           linked_day_numbers: parsedDays,
           linked_holy_site_code: artSite || null,
           excerpt: artExcerpt.trim(),
-          content_markdown: artBody.trim(),
+          content_markdown: finalMarkdown,
           status: artStatus,
         });
-        setNotice('Đã cập nhật bài viết Cẩm nang.');
+        setNotice('Đã cập nhật bài viết Cẩm nang & chuẩn hóa mốc timeline video.');
       } else {
         await createAdminArticle({
           slug: artSlug.trim(),
@@ -187,10 +214,10 @@ export function AdminCmsTab({ onDataMutated }: AdminCmsTabProps) {
           linked_day_numbers: parsedDays,
           linked_holy_site_code: artSite || null,
           excerpt: artExcerpt.trim(),
-          content_markdown: artBody.trim(),
+          content_markdown: finalMarkdown,
           status: artStatus,
         });
-        setNotice('Đã thêm bài viết Cẩm nang mới.');
+        setNotice('Đã thêm bài viết Cẩm nang mới kèm cấu hình Video SEO & Timeline.');
       }
       resetArticleForm();
       await loadAllCms();
@@ -474,19 +501,20 @@ export function AdminCmsTab({ onDataMutated }: AdminCmsTabProps) {
                 >
                   <option value="cam_nang">Cẩm nang</option>
                   <option value="lich_su">Lịch sử Thánh tích</option>
-                  <option value="tu_tap">Tu tập</option>
+                  <option value="tu_tap">Mật pháp &amp; Tu tập</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-[#57473D]">YouTube Video ID</label>
-                <input
-                  type="text"
-                  value={artVideoId}
-                  onChange={(e) => setArtVideoId(e.target.value)}
-                  placeholder="SFBKwcWLpoA"
-                  className="mt-1 w-full min-h-[38px] px-3 rounded border border-[#D8CBB8] text-xs font-mono"
-                />
-              </div>
+              <AdminVideoTimelineFields
+                videoInput={artVideoId}
+                onChangeVideoInput={setArtVideoId}
+                seoTitle={artVideoSeoTitle}
+                onChangeSeoTitle={setArtVideoSeoTitle}
+                durationLabel={artVideoDuration}
+                onChangeDurationLabel={setArtVideoDuration}
+                timelineText={artVideoTimeline}
+                onChangeTimelineText={setArtVideoTimeline}
+                articleTitleFallback={artTitle}
+              />
               <div>
                 <label className="block text-xs font-medium text-[#57473D]">Ngày liên kết (VD: 1,3,7)</label>
                 <input

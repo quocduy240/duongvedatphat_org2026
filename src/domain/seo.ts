@@ -1,7 +1,8 @@
 import type { ArticleEntity, FaqEntity, HolySiteEntity, TourEntity } from './entities';
+import { stripVideoTimelineBlock } from './videoChapters';
 
 export const DEFAULT_PUBLIC_SITE_URL = 'https://duongvedatphat.org';
-export const DEFAULT_OG_IMAGE_PATH = '/api/v1/public/media/images/hero_mahabodhi_1776152915666.jpg';
+export const DEFAULT_OG_IMAGE_PATH = '/assets/editorial/bodh_gaya_mahabodhi.jpg';
 
 export interface SacredSiteSlugEntry {
   code: string;
@@ -10,6 +11,7 @@ export interface SacredSiteSlugEntry {
   geoRegion: string;
   latitude: number;
   longitude: number;
+  sameAs: string[];
 }
 
 export const SACRED_SITE_SLUGS: ReadonlyArray<SacredSiteSlugEntry> = [
@@ -20,6 +22,10 @@ export const SACRED_SITE_SLUGS: ReadonlyArray<SacredSiteSlugEntry> = [
     geoRegion: 'Bihar, Ấn Độ',
     latitude: 24.6961,
     longitude: 84.9914,
+    sameAs: [
+      'https://en.wikipedia.org/wiki/Bodh_Gaya',
+      'https://vi.wikipedia.org/wiki/B%E1%BB%93_%C4%90%E1%BB%81_%C4%90%E1%BA%A1o_Tr%C3%A0ng',
+    ],
   },
   {
     code: 'sarnath',
@@ -28,6 +34,10 @@ export const SACRED_SITE_SLUGS: ReadonlyArray<SacredSiteSlugEntry> = [
     geoRegion: 'Varanasi, Uttar Pradesh, Ấn Độ',
     latitude: 25.3811,
     longitude: 83.0214,
+    sameAs: [
+      'https://en.wikipedia.org/wiki/Sarnath',
+      'https://vi.wikipedia.org/wiki/Sarnath',
+    ],
   },
   {
     code: 'kushinagar',
@@ -36,6 +46,10 @@ export const SACRED_SITE_SLUGS: ReadonlyArray<SacredSiteSlugEntry> = [
     geoRegion: 'Uttar Pradesh, Ấn Độ',
     latitude: 26.7399,
     longitude: 83.8886,
+    sameAs: [
+      'https://en.wikipedia.org/wiki/Kushinagar',
+      'https://vi.wikipedia.org/wiki/Kushinagar',
+    ],
   },
   {
     code: 'lumbini',
@@ -44,6 +58,10 @@ export const SACRED_SITE_SLUGS: ReadonlyArray<SacredSiteSlugEntry> = [
     geoRegion: 'Rupandehi, Nepal',
     latitude: 27.4698,
     longitude: 83.2757,
+    sameAs: [
+      'https://en.wikipedia.org/wiki/Lumbini',
+      'https://vi.wikipedia.org/wiki/L%C3%A2m-t%E1%BB%B3-ni',
+    ],
   },
 ];
 
@@ -125,13 +143,16 @@ export function buildTouristTripJsonLd(params: {
     '@type': 'TouristTrip',
     name: `${params.tour.title} (${params.tour.solar_dates_label})`,
     description:
-      'Chương trình hành hương tâm linh 12 ngày Ấn Độ – Nepal, chiêm bái Tứ Động Tâm: Bồ Đề Đạo Tràng, Vườn Lộc Uyển, Câu Thi Na và Lâm Tỳ Ni. Đồ chay Việt Nam thanh tịnh suốt hành trình.',
+      'Chương trình hành hương tâm linh 12 ngày Đầu Xuân Đinh Mùi 2027 Ấn Độ – Nepal, chiêm bái Tứ Động Tâm: Bồ Đề Đạo Tràng, Câu Thi Na, Lâm Tỳ Ni và Vườn Lộc Uyển. Cơm chay Việt Nam thanh tịnh do đoàn tự nấu suốt hành trình.',
     url: `${base}/`,
     image: toAbsoluteSiteUrl(DEFAULT_OG_IMAGE_PATH, base),
+    departureTime: params.tour.departure_date,
+    arrivalTime: params.tour.return_date,
     touristType: ['Phật tử', 'Hành hương tâm linh', 'Chiêm bái Tứ Động Tâm'],
     inLanguage: 'vi',
     provider: {
       '@type': 'Organization',
+      '@id': `${base}/#organization`,
       name: 'Đường Về Đất Phật',
       url: base,
       telephone: params.tour.coordinator_phone,
@@ -142,7 +163,7 @@ export function buildTouristTripJsonLd(params: {
       priceCurrency: 'VND',
       availability,
       url: `${base}/#dang-ky`,
-      validFrom: params.tour.updated_at || '2026-04-01T00:00:00Z',
+      validFrom: params.tour.updated_at || '2026-12-25T00:00:00Z',
     },
     itinerary: {
       '@type': 'ItemList',
@@ -165,6 +186,7 @@ export function buildTouristTripJsonLd(params: {
             },
             ...(geo
               ? {
+                  sameAs: geo.sameAs,
                   geo: {
                     '@type': 'GeoCoordinates',
                     latitude: geo.latitude,
@@ -183,6 +205,7 @@ export function buildFaqPageJsonLd(faqs: ReadonlyArray<FaqEntity>): Record<strin
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
+    inLanguage: 'vi',
     mainEntity: faqs
       .filter((f) => f.is_published)
       .map((faq) => ({
@@ -210,11 +233,26 @@ export function buildArticleJsonLd(params: {
       ? `https://i.ytimg.com/vi/${params.article.youtube_video_id}/hqdefault.jpg`
       : toAbsoluteSiteUrl(DEFAULT_OG_IMAGE_PATH, base);
 
+  const plainWords = stripVideoTimelineBlock(params.article.content_markdown || '')
+    .replace(/[#>*_`[\]()]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+  const sectionName =
+    params.article.category === 'tu_tap'
+      ? 'Mật pháp & Tu tập'
+      : params.article.category === 'lich_su'
+        ? 'Lịch sử Thánh tích'
+        : 'Cẩm nang hành hương';
+
   return {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: params.article.title,
     description: params.article.excerpt,
+    articleSection: sectionName,
+    wordCount: plainWords > 0 ? plainWords : undefined,
     inLanguage: 'vi',
     image: [image],
     datePublished: params.article.published_at,
@@ -230,8 +268,27 @@ export function buildArticleJsonLd(params: {
     },
     publisher: {
       '@type': 'Organization',
+      '@id': `${base}/#organization`,
       name: 'Đường Về Đất Phật',
       url: base,
+      logo: {
+        '@type': 'ImageObject',
+        url: toAbsoluteSiteUrl(DEFAULT_OG_IMAGE_PATH, base),
+      },
+    },
+    about: [
+      {
+        '@type': 'Thing',
+        name: 'Hành hương Ấn Độ – Nepal Tứ Động Tâm',
+      },
+      {
+        '@type': 'Person',
+        name: 'Hòa thượng Thích Huyền Diệu',
+      },
+    ],
+    speakable: {
+      '@type': 'SpeakableSpecification',
+      cssSelector: ['article h1', 'article header p', 'article aside'],
     },
     isBasedOn: params.article.source_url || undefined,
   };
@@ -254,6 +311,7 @@ export function buildSacredSiteJsonLd(params: {
     image: toAbsoluteSiteUrl(params.site.image_url, base),
     isAccessibleForFree: true,
     inLanguage: 'vi',
+    touristType: ['Phật tử', 'Hành hương tâm linh'],
     address: {
       '@type': 'PostalAddress',
       addressLocality: params.site.location,
@@ -261,6 +319,7 @@ export function buildSacredSiteJsonLd(params: {
     },
     ...(geo
       ? {
+          sameAs: geo.sameAs,
           geo: {
             '@type': 'GeoCoordinates',
             latitude: geo.latitude,
@@ -277,6 +336,8 @@ export interface SeoPageHeadMetadata {
   canonicalUrl: string;
   ogType: 'website' | 'article';
   ogImage: string;
+  ogImageAlt?: string;
+  robots?: string;
   jsonLdBlocks: Array<Record<string, unknown>>;
 }
 
@@ -286,6 +347,10 @@ export function injectSeoIntoHtml(html: string, meta: SeoPageHeadMetadata): stri
   const safeCanonical = escapeHtmlAttr(meta.canonicalUrl);
   const safeOgType = escapeHtmlAttr(meta.ogType);
   const safeOgImage = escapeHtmlAttr(meta.ogImage);
+  const safeOgImageAlt = escapeHtmlAttr(meta.ogImageAlt || meta.title);
+  const safeRobots = escapeHtmlAttr(
+    meta.robots || 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+  );
 
   let out = html;
 
@@ -311,11 +376,15 @@ export function injectSeoIntoHtml(html: string, meta: SeoPageHeadMetadata): stri
   };
 
   out = upsertMeta(out, 'name', 'description', safeDesc);
+  out = upsertMeta(out, 'name', 'robots', safeRobots);
+  out = upsertMeta(out, 'property', 'og:locale', 'vi_VN');
   out = upsertMeta(out, 'property', 'og:title', safeTitle);
   out = upsertMeta(out, 'property', 'og:description', safeDesc);
   out = upsertMeta(out, 'property', 'og:url', safeCanonical);
   out = upsertMeta(out, 'property', 'og:type', safeOgType);
   out = upsertMeta(out, 'property', 'og:image', safeOgImage);
+  out = upsertMeta(out, 'property', 'og:image:alt', safeOgImageAlt);
+  out = upsertMeta(out, 'name', 'twitter:card', 'summary_large_image');
   out = upsertMeta(out, 'name', 'twitter:title', safeTitle);
   out = upsertMeta(out, 'name', 'twitter:description', safeDesc);
   out = upsertMeta(out, 'name', 'twitter:image', safeOgImage);
@@ -326,7 +395,22 @@ export function injectSeoIntoHtml(html: string, meta: SeoPageHeadMetadata): stri
       `<link rel="canonical" href="${safeCanonical}" />`
     );
   } else {
-    out = out.replace(/<\/head>/i, `    <link rel="canonical" href="${safeCanonical}" />\n  </head>`);
+    out = out.replace(
+      /<\/head>/i,
+      `    <link rel="canonical" href="${safeCanonical}" />\n  </head>`
+    );
+  }
+
+  if (/<link\s+[^>]*hreflang=["']vi-VN["'][^>]*>/i.test(out)) {
+    out = out.replace(
+      /<link\s+[^>]*hreflang=["']vi-VN["'][^>]*>/i,
+      `<link rel="alternate" hreflang="vi-VN" href="${safeCanonical}" />`
+    );
+  } else {
+    out = out.replace(
+      /<\/head>/i,
+      `    <link rel="alternate" hreflang="vi-VN" href="${safeCanonical}" />\n  </head>`
+    );
   }
 
   // Remove any previously injected dynamic json-ld block and inject fresh blocks
@@ -361,7 +445,7 @@ export function buildSitemapXml(params: {
   tourUpdatedAt?: string;
 }): string {
   const base = normalizeBaseUrl(params.siteUrl);
-  const defaultLastmod = (params.tourUpdatedAt || '2026-04-01T00:00:00Z').slice(0, 10);
+  const defaultLastmod = (params.tourUpdatedAt || '2026-12-25T00:00:00Z').slice(0, 10);
 
   const entries: SitemapUrlEntry[] = [
     {
@@ -369,6 +453,12 @@ export function buildSitemapXml(params: {
       lastmod: defaultLastmod,
       changefreq: 'daily',
       priority: '1.0',
+    },
+    {
+      loc: `${base}/lich-trinh-pdf`,
+      lastmod: defaultLastmod,
+      changefreq: 'weekly',
+      priority: '0.85',
     },
     {
       loc: `${base}/tra-cuu`,
@@ -413,7 +503,25 @@ export function buildRobotsTxt(siteUrl?: string): string {
     'Disallow: /api/v1/admin/',
     'Disallow: /api/v1/webhooks/',
     '',
+    'User-agent: OAI-SearchBot',
+    'Allow: /',
+    'Disallow: /admin',
+    '',
+    'User-agent: PerplexityBot',
+    'Allow: /',
+    'Disallow: /admin',
+    '',
+    'User-agent: ClaudeBot',
+    'Allow: /',
+    'Disallow: /admin',
+    '',
+    'User-agent: Google-Extended',
+    'Allow: /',
+    'Disallow: /admin',
+    '',
     `Sitemap: ${base}/sitemap.xml`,
+    `# GEO / LLM Discovery: ${base}/llms.txt`,
+    `# GEO / Full Knowledge Corpus: ${base}/llms-full.txt`,
     '',
   ].join('\n');
 }

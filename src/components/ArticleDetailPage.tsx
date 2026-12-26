@@ -1,26 +1,30 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Calendar,
-  ExternalLink,
+  Clock,
   MapPin,
-  Play,
 } from 'lucide-react';
 import type { ArticleEntity, HolySiteEntity } from '../domain/entities';
 import { getSacredSitePathByCode } from '../domain/seo';
+import { resolveArticleVideoSeo } from '../domain/videoChapters';
 import {
   getDayLabelFromDayNumber,
   getFallbackArticleBySlug,
 } from '../data/publicContentFallback';
+import { getArticleEditorialMeta } from '../data/dharmaTeachingsData';
 import {
   fetchPublicArticleBySlug,
   getArticleCategoryLabel,
   type PublicArticleSummary,
 } from '../lib/publicApi';
 import { buildArticleSharePayload } from '../lib/socialShare';
-import { DharmaDivider, LotusMark } from './BuddhistMotifs';
+import { DharmaDivider } from './BuddhistMotifs';
+import { EditorialCoverImage } from './EditorialCoverImage';
+import { EditorialMarkdown } from './EditorialMarkdown';
 import { SocialShareBar } from './SocialShareBar';
+import { YouTubeChapterPlayer } from './YouTubeChapterPlayer';
 
 interface ArticleDetailPageProps {
   slug: string;
@@ -29,48 +33,6 @@ interface ArticleDetailPageProps {
   onNavigate: (path: string, hash?: string) => void;
   onJumpToDay: (dayNumber: number) => void;
   onArticleLoaded?: (article: ArticleEntity | null) => void;
-}
-
-function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
-  const tokenRegex = /(\*\*[^*]+\*\*|\[[^\]]+\]\(https:\/\/[^)]+\))/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = tokenRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
-    }
-    const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(
-        <strong key={`b-${match.index}`} className="font-semibold text-[#2A1E17]">
-          {token.slice(2, -2)}
-        </strong>
-      );
-    } else if (token.startsWith('[')) {
-      const linkMatch = /^\[([^\]]+)\]\((https:\/\/[^)]+)\)$/.exec(token);
-      if (linkMatch) {
-        nodes.push(
-          <a
-            key={`a-${match.index}`}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#6E2220] underline underline-offset-4 decoration-[#C9963B] hover:text-[#965310] transition-colors"
-          >
-            {linkMatch[1]}
-          </a>
-        );
-      }
-    }
-    lastIndex = match.index + token.length;
-  }
-
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
-  }
-  return nodes;
 }
 
 export function ArticleDetailPage({
@@ -83,13 +45,9 @@ export function ArticleDetailPage({
 }: ArticleDetailPageProps) {
   const [article, setArticle] = useState<ArticleEntity | null>(() => getFallbackArticleBySlug(slug));
   const [loading, setLoading] = useState<boolean>(!getFallbackArticleBySlug(slug));
-  const [playVideo, setPlayVideo] = useState(false);
-  const [thumbFailed, setThumbFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setPlayVideo(false);
-    setThumbFailed(false);
     const fallback = getFallbackArticleBySlug(slug);
     setArticle(fallback);
     setLoading(!fallback);
@@ -157,6 +115,8 @@ export function ArticleDetailPage({
   const relatedArticles = allArticles.filter((a) => a.slug !== article.slug).slice(0, 3);
   const sourceChannel =
     article.source_channel?.trim() || 'Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official';
+  const editorialMeta = getArticleEditorialMeta(article.slug, article.content_markdown);
+  const standardizedVideo = resolveArticleVideoSeo(article);
 
   return (
     <article className="py-10 sm:py-16">
@@ -192,13 +152,21 @@ export function ArticleDetailPage({
 
         {/* Article Header */}
         <header className="mt-6">
-          <p className="text-xs sm:text-sm font-medium text-[#965310] tracking-wide">
-            {getArticleCategoryLabel(article.category)} · {sourceChannel}
-          </p>
-          <h1 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold text-[#2A1E17] leading-tight">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-medium text-[#965310] tracking-wide">
+            <span>{getArticleCategoryLabel(article.category)}</span>
+            <span aria-hidden="true" className="text-[#C9963B]">·</span>
+            <span className="inline-flex items-center gap-1 text-[#57473D] tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-[#965310]" />
+              <span>{editorialMeta.readingMinutes} phút đọc</span>
+            </span>
+            <span aria-hidden="true" className="text-[#C9963B]">·</span>
+            <span className="text-[#7A6A5F] font-normal">{sourceChannel}</span>
+          </div>
+
+          <h1 className="mt-2.5 font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold text-[#2A1E17] leading-tight">
             {article.title}
           </h1>
-          <p className="mt-4 text-base sm:text-lg leading-relaxed text-[#57473D] max-w-prose">
+          <p className="mt-4 text-base sm:text-lg leading-relaxed text-[#57473D] max-w-[65ch]">
             {article.excerpt}
           </p>
           <div className="mt-5 pt-4 border-t border-[#E4D9C8]">
@@ -210,81 +178,62 @@ export function ArticleDetailPage({
           </div>
         </header>
 
-        {/* Click-to-Load Privacy-First Video Player */}
-        {article.youtube_video_id && (
-          <div className="mt-8">
-            <div className="relative aspect-[16/9] rounded-lg overflow-hidden border border-[#E4D9C8] bg-[#1C1410]">
-              {playVideo ? (
-                <iframe
-                  src={`https://www.youtube-nocookie.com/embed/${article.youtube_video_id}?autoplay=1&rel=0`}
+        {/* Standardized Video Player + Interactive Timeline Chapters (or Branded Editorial Artwork) */}
+        <div className="mt-8">
+          {standardizedVideo ? (
+            <YouTubeChapterPlayer
+              video={standardizedVideo}
+              thumbnailUrl={article.thumbnail_url}
+              figureLabel={editorialMeta.figureLabel}
+              figureCaption={editorialMeta.figureCaption}
+            />
+          ) : (
+            <figure className="space-y-2.5">
+              <div className="relative aspect-[16/9] rounded-lg overflow-hidden border border-[#C9963B]/45 bg-[#2A1E17]">
+                <EditorialCoverImage
+                  thumbnailUrl={article.thumbnail_url}
+                  youtubeVideoId={article.youtube_video_id}
                   title={article.title}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  className="w-full h-full border-0"
+                  priority
                 />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setPlayVideo(true)}
-                  className="group relative w-full h-full block text-left focus-visible:outline-2 focus-visible:outline-[#B86B1A]"
-                >
-                  {thumbFailed ? (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#4A1715] via-[#6E2220] to-[#8C4D17] text-[#FAF7F2] p-6 text-center">
-                      <LotusMark className="w-10 h-10 text-[#DFB262] mb-2 opacity-90" />
-                      <p className="font-serif text-lg font-medium max-w-md">{article.title}</p>
-                    </div>
-                  ) : (
-                    <img
-                      src={`https://i.ytimg.com/vi/${article.youtube_video_id}/hqdefault.jpg`}
-                      alt={`Ảnh video tư liệu: ${article.title}`}
-                      referrerPolicy="no-referrer"
-                      onError={() => setThumbFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-[#2A1E17]/40 group-hover:bg-[#2A1E17]/30 transition-colors flex flex-col items-center justify-center gap-3 p-4 text-center">
-                    <span className="w-16 h-16 rounded-full bg-[#6E2220] text-[#FAF7F2] flex items-center justify-center border-2 border-[#FAF7F2]/50 group-hover:scale-105 transition-transform">
-                      <Play className="w-7 h-7 fill-current ml-1" />
-                    </span>
-                    <span className="text-xs sm:text-sm font-medium text-[#FAF7F2] bg-[#2A1E17]/75 px-4 py-1.5 rounded">
-                      Nhấn để phát video tư liệu
-                    </span>
-                  </div>
-                </button>
-              )}
-            </div>
+              </div>
+              <figcaption className="text-xs italic text-[#7A6A5F] leading-relaxed">
+                {editorialMeta.figureLabel} — {editorialMeta.figureCaption}
+              </figcaption>
+            </figure>
+          )}
+        </div>
 
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7A6A5F]">
-              <span>Nguồn trích dẫn: {sourceChannel}</span>
-              {article.source_url && (
-                <a
-                  href={article.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[#6E2220] hover:underline font-medium"
-                >
-                  <span>Xem bản gốc trên YouTube</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-            </div>
-          </div>
+        {/* Key Practice Takeaways Summary Band */}
+        {editorialMeta.keyTakeaways.length > 0 && (
+          <aside
+            aria-label="Điểm cốt lõi cần nhớ"
+            className="mt-8 p-5 sm:p-6 rounded-lg border border-[#E4D9C8] bg-[#F6F0E6]/75"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#965310]">
+              Điểm cốt lõi cần ghi nhớ trước khi lên đường
+            </p>
+            <ul className="mt-3 space-y-2.5 text-sm text-[#2A1E17] leading-relaxed">
+              {editorialMeta.keyTakeaways.map((item, idx) => (
+                <li key={idx} className="flex items-start gap-3">
+                  <span className="font-serif text-base font-semibold text-[#B86B1A] tabular-nums shrink-0 leading-snug">
+                    0{idx + 1}.
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </aside>
         )}
 
-        {/* 65ch Editorial Reading Column */}
-        <div className="mt-8 space-y-5 text-base leading-relaxed text-[#3F2F26] max-w-prose">
-          {article.content_markdown.split(/\n\n+/).map((paragraph, idx) => (
-            <Fragment key={idx}>
-              <p>{renderInlineMarkdown(paragraph.trim())}</p>
-            </Fragment>
-          ))}
-        </div>
+        {/* 65ch Museum Editorial Reading Column */}
+        <EditorialMarkdown markdown={article.content_markdown} dropCap className="mt-9" />
 
         {/* Cross-Links to Sacred Site & Itinerary Days */}
         {(linkedSite || article.linked_day_numbers.length > 0) && (
           <div className="mt-10 pt-6 border-t border-[#E4D9C8] space-y-3">
             <p className="text-xs font-medium text-[#965310] tracking-wide">
-              Liên kết trực tiếp trong hành trình 12 ngày
+              Liên kết trực tiếp trong hành trình 12 ngày Đầu Xuân 2027
             </p>
             <div className="flex flex-wrap items-center gap-3">
               {linkedSite && (
@@ -317,7 +266,7 @@ export function ArticleDetailPage({
         <SocialShareBar
           payload={buildArticleSharePayload(article)}
           heading="Lan tỏa bài viết thiện duyên này"
-          subtitle="Chia sẻ nhanh bài viết & video tư liệu đến bạn đạo qua Zalo, Facebook, Messenger hoặc Telegram."
+          subtitle="Chia sẻ nhanh bài viết & video có mốc thời gian đến bạn đạo qua Zalo, Facebook, Messenger hoặc Telegram."
           className="mt-8"
         />
 
@@ -353,7 +302,7 @@ export function ArticleDetailPage({
 
         <DharmaDivider className="my-12" />
 
-        {/* Related Articles */}
+        {/* Related Articles with Branded Covers */}
         {relatedArticles.length > 0 && (
           <section>
             <h2 className="font-serif text-2xl font-semibold text-[#2A1E17]">
@@ -367,20 +316,31 @@ export function ArticleDetailPage({
                     key={other.id}
                     href={otherPath}
                     onClick={(e) => handleLink(e, otherPath)}
-                    className="group p-4 rounded-lg bg-[#FAF7F2] border border-[#E4D9C8] hover:border-[#C9963B] transition-colors flex flex-col justify-between"
+                    className="group rounded-lg bg-[#FAF7F2] border border-[#E4D9C8] hover:border-[#C9963B] overflow-hidden transition-colors flex flex-col justify-between"
                   >
                     <div>
-                      <p className="text-xs font-medium text-[#965310]">
-                        {getArticleCategoryLabel(other.category)}
-                      </p>
-                      <h3 className="mt-1.5 font-serif text-lg font-semibold text-[#2A1E17] group-hover:text-[#6E2220] leading-snug transition-colors">
-                        {other.title}
-                      </h3>
-                      <p className="mt-2 text-xs text-[#57473D] line-clamp-3 leading-relaxed">
-                        {other.excerpt}
-                      </p>
+                      <div className="relative aspect-[16/9] overflow-hidden bg-[#2A1E17]">
+                        <EditorialCoverImage
+                          thumbnailUrl={other.thumbnail_url}
+                          youtubeVideoId={other.youtube_video_id}
+                          title={other.title}
+                          brandStamp={false}
+                          hoverZoom
+                        />
+                      </div>
+                      <div className="p-4">
+                        <p className="text-xs font-medium text-[#965310]">
+                          {getArticleCategoryLabel(other.category)}
+                        </p>
+                        <h3 className="mt-1.5 font-serif text-lg font-semibold text-[#2A1E17] group-hover:text-[#6E2220] leading-snug transition-colors">
+                          {other.title}
+                        </h3>
+                        <p className="mt-2 text-xs text-[#57473D] line-clamp-2 leading-relaxed">
+                          {other.excerpt}
+                        </p>
+                      </div>
                     </div>
-                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-[#6E2220]">
+                    <span className="px-4 pb-4 inline-flex items-center gap-1 text-xs font-medium text-[#6E2220]">
                       <span>Đọc tư liệu</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>

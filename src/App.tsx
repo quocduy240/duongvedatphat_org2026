@@ -21,6 +21,11 @@ import {
 } from './data/publicContentFallback';
 import type { ArticleEntity, DeparturePublicSummary } from './domain/entities';
 import {
+  buildBreadcrumbJsonLd,
+  buildOrganizationWebSiteJsonLd,
+  buildVideoObjectJsonLd,
+} from './domain/geoLlms';
+import {
   buildArticleJsonLd,
   buildFaqPageJsonLd,
   buildSacredSiteJsonLd,
@@ -265,13 +270,22 @@ export function App() {
       const code = getSacredSiteCodeBySlug(route.sacredSiteSlug);
       const site = bundle.holy_sites.find((s) => s.code === code);
       if (site) {
+        const canonicalUrl = `${siteOrigin}${getSacredSitePathByCode(site.code)}`;
         applyClientSeo({
           title: `${site.name} (${site.meaning}) — Hành Hương Tứ Động Tâm | Đường Về Đất Phật`,
           description: `${site.short_desc} Khám phá ý nghĩa tâm linh và lịch trình chiêm bái (${site.itinerary_days_label}) tại ${site.name}, ${site.location}.`,
-          canonicalUrl: `${siteOrigin}${getSacredSitePathByCode(site.code)}`,
+          canonicalUrl,
           ogType: 'article',
           ogImage: toAbsoluteSiteUrl(site.image_url, siteOrigin),
-          jsonLdBlocks: [buildSacredSiteJsonLd({ site, siteUrl: siteOrigin })],
+          ogImageAlt: site.image_alt || `${site.name} — ${site.meaning}`,
+          jsonLdBlocks: [
+            buildSacredSiteJsonLd({ site, siteUrl: siteOrigin }),
+            buildBreadcrumbJsonLd([
+              { name: 'Trang chủ', url: `${siteOrigin}/` },
+              { name: 'Tứ Động Tâm', url: `${siteOrigin}/#tu-dong-tam` },
+              { name: site.name, url: canonicalUrl },
+            ]),
+          ],
         });
         return;
       }
@@ -282,18 +296,32 @@ export function App() {
         (loadedArticleForSeo?.slug === route.articleSlug ? loadedArticleForSeo : null) ??
         getFallbackArticleBySlug(route.articleSlug);
       if (art) {
+        const canonicalUrl = `${siteOrigin}/cam-nang/${encodeURIComponent(art.slug)}`;
         const ogImage = art.thumbnail_url
           ? toAbsoluteSiteUrl(art.thumbnail_url, siteOrigin)
           : art.youtube_video_id
             ? `https://i.ytimg.com/vi/${art.youtube_video_id}/hqdefault.jpg`
             : defaultOgImage;
+        const videoJsonLd = buildVideoObjectJsonLd({ article: art, siteUrl: siteOrigin });
+        const jsonLdBlocks: Array<Record<string, unknown>> = [
+          buildArticleJsonLd({ article: art, siteUrl: siteOrigin }),
+          buildBreadcrumbJsonLd([
+            { name: 'Trang chủ', url: `${siteOrigin}/` },
+            { name: 'Cẩm nang hành hương', url: `${siteOrigin}/#cam-nang` },
+            { name: art.title, url: canonicalUrl },
+          ]),
+        ];
+        if (videoJsonLd) {
+          jsonLdBlocks.push(videoJsonLd);
+        }
         applyClientSeo({
           title: `${art.title} — Cẩm Nang Hành Hương | Đường Về Đất Phật`,
           description: art.excerpt,
-          canonicalUrl: `${siteOrigin}/cam-nang/${encodeURIComponent(art.slug)}`,
+          canonicalUrl,
           ogType: 'article',
           ogImage,
-          jsonLdBlocks: [buildArticleJsonLd({ article: art, siteUrl: siteOrigin })],
+          ogImageAlt: art.title,
+          jsonLdBlocks,
         });
         return;
       }
@@ -332,7 +360,12 @@ export function App() {
       canonicalUrl: `${siteOrigin}/`,
       ogType: 'website',
       ogImage: defaultOgImage,
+      ogImageAlt: 'Đại tháp Mahabodhi tại Bồ Đề Đạo Tràng — Đường Về Đất Phật Đầu Xuân 2027',
       jsonLdBlocks: [
+        buildOrganizationWebSiteJsonLd({
+          tour: bundle.tour,
+          siteUrl: siteOrigin,
+        }),
         buildTouristTripJsonLd({
           tour: bundle.tour,
           holySites: bundle.holy_sites,

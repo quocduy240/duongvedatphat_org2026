@@ -185,11 +185,16 @@ export function Footer({ tour, onNavigate }: FooterProps) {
           </div>
         </div>
 
-        <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#E7DAC9]/75">
-          <p>© 2026 {SITE_INFO.brandName} · {SITE_INFO.domain}</p>
-          <span className="tabular-nums">
-            Hành trình Ấn Độ – Nepal ({solarDates})
-          </span>
+        <div className="pt-6 space-y-3 text-xs text-[#E7DAC9]/75">
+          <p className="text-center text-[11px] sm:text-xs font-medium tracking-[0.14em] text-[#DFB262]">
+            NAM MÔ BỔN SƯ THÍCH CA MÂU NI PHẬT · NAM MÔ A DI ĐÀ PHẬT
+          </p>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-2 border-t border-[#FAF7F2]/10">
+            <p>© 2027 {SITE_INFO.brandName} · {SITE_INFO.domain}</p>
+            <span className="tabular-nums">
+              Hành trình Đầu Xuân Ấn Độ – Nepal ({solarDates})
+            </span>
+          </div>
         </div>
       </div>
     </footer>

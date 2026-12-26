@@ -38,7 +38,10 @@ import {
 } from './lib/publicApi';
 import { applyClientSeo } from './lib/seoClient';
 
-const LARGE_TEXT_STORAGE_KEY = 'dvdp_large_text_mode_v1';
+export type FontScaleLevel = '1' | '1.125' | '1.25';
+
+const FONT_SCALE_STORAGE_KEY = 'dvdp_font_scale_v2';
+const LEGACY_LARGE_TEXT_STORAGE_KEY = 'dvdp_large_text_mode_v1';
 
 function parseRoute(pathname: string, search: string) {
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
@@ -115,27 +118,31 @@ export function App() {
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string>('');
   const [turnstileConfigLoaded, setTurnstileConfigLoaded] = useState<boolean>(false);
 
-  const [largeText, setLargeText] = useState<boolean>(() => {
+  const [fontScale, setFontScale] = useState<FontScaleLevel>(() => {
     try {
-      return window.localStorage.getItem(LARGE_TEXT_STORAGE_KEY) === '1';
+      const saved = window.localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+      if (saved === '1' || saved === '1.125' || saved === '1.25') return saved;
+      if (window.localStorage.getItem(LEGACY_LARGE_TEXT_STORAGE_KEY) === '1') return '1.125';
     } catch {
-      return false;
+      // Ignore storage read errors
     }
+    return '1';
   });
 
   useEffect(() => {
     const root = document.documentElement;
-    if (largeText) {
+    root.dataset.fontScale = fontScale;
+    if (fontScale === '1.125' || fontScale === '1.25') {
       root.classList.add('text-large-mode');
     } else {
       root.classList.remove('text-large-mode');
     }
     try {
-      window.localStorage.setItem(LARGE_TEXT_STORAGE_KEY, largeText ? '1' : '0');
+      window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, fontScale);
     } catch {
       // Ignore storage write errors
     }
-  }, [largeText]);
+  }, [fontScale]);
 
   const refreshTurnstileConfig = useCallback(async () => {
     const cfg = await fetchPublicTurnstileConfig();
@@ -321,7 +328,7 @@ export function App() {
     applyClientSeo({
       title: `Đường Về Đất Phật — ${bundle.tour.title} (${bundle.tour.solar_dates_label})`,
       description:
-        'Chương trình hành hương 12 ngày Ấn Độ – Nepal chiêm bái Tứ Động Tâm: Bồ Đề Đạo Tràng, Vườn Lộc Uyển, Câu Thi Na và Lâm Tỳ Ni. Trọn gói 25 triệu VNĐ, đồ chay Việt Nam thanh tịnh.',
+        'Chương trình hành hương 12 ngày Đầu Xuân Đinh Mùi 2027 (02/03 – 14/03/2027) chiêm bái Tứ Động Tâm Ấn Độ – Nepal: Bồ Đề Đạo Tràng, Câu Thi Na, Lâm Tỳ Ni và Vườn Lộc Uyển. Trọn gói 28 triệu VNĐ, cơm chay Việt Nam thanh tịnh.',
       canonicalUrl: `${siteOrigin}/`,
       ogType: 'website',
       ogImage: defaultOgImage,
@@ -371,8 +378,8 @@ export function App() {
       <Header
         currentPath={currentPath}
         onNavigate={navigate}
-        largeText={largeText}
-        onToggleLargeText={setLargeText}
+        fontScale={fontScale}
+        onChangeFontScale={setFontScale}
       />
 
       <main>
@@ -384,6 +391,7 @@ export function App() {
         ) : route.view === 'sacred-site' && activeSacredSite ? (
           <SacredSitePage
             site={activeSacredSite}
+            tour={bundle.tour}
             allSites={bundle.holy_sites}
             itineraryDays={bundle.itinerary_days}
             articles={bundle.articles}
@@ -405,9 +413,10 @@ export function App() {
               tour={bundle.tour}
               itineraryMeta={bundle.itinerary_meta}
               remainingSeats={bundle.remaining_seats}
+              phase2DeadlineDate={bundle.phase2_deadline_date}
               pinnedAnnouncement={pinnedAnnouncement}
-              largeText={largeText}
-              onToggleLargeText={setLargeText}
+              fontScale={fontScale}
+              onChangeFontScale={setFontScale}
               onNavigateLookup={() => navigate('/tra-cuu')}
               onOpenPdf={() => navigate('/lich-trinh-pdf')}
             />
@@ -421,6 +430,7 @@ export function App() {
             />
 
             <ItinerarySection
+              tour={bundle.tour}
               itineraryDays={bundle.itinerary_days}
               itineraryMeta={bundle.itinerary_meta}
               solarDatesLabel={bundle.tour.solar_dates_label}

@@ -1297,7 +1297,7 @@ export function AdminItineraryTab({ onDataMutated }: AdminItineraryTabProps) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-[#57473D] mb-1">
-                  Dòng nhãn trên cùng (VD: CHƯƠNG TRÌNH HÀNH HƯƠNG TÂM LINH 2026)
+                  Dòng nhãn trên cùng (VD: ĐẦU XUÂN ĐINH MÙI 2027 · 12 NGÀY HÀNH HƯƠNG)
                 </label>
                 <input
                   type="text"

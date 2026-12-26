@@ -1,11 +1,15 @@
 import { ArrowLeft, ArrowRight, BookOpen, Calendar, MapPin, PlayCircle } from 'lucide-react';
-import type { HolySiteEntity, ItineraryDayEntity } from '../domain/entities';
+import type { HolySiteEntity, ItineraryDayEntity, TourEntity } from '../domain/entities';
 import { getSacredSiteGeoByCode, getSacredSitePathByCode } from '../domain/seo';
-import type { PublicArticleSummary } from '../lib/publicApi';
+import { FALLBACK_TOUR } from '../data/publicContentFallback';
+import { formatVnd, type PublicArticleSummary } from '../lib/publicApi';
+import { buildSacredSiteSharePayload } from '../lib/socialShare';
 import { DharmaDivider, ResilientImage } from './BuddhistMotifs';
+import { SocialShareBar } from './SocialShareBar';
 
 interface SacredSitePageProps {
   site: HolySiteEntity;
+  tour?: TourEntity;
   allSites: HolySiteEntity[];
   itineraryDays: ItineraryDayEntity[];
   articles: PublicArticleSummary[];
@@ -15,16 +19,19 @@ interface SacredSitePageProps {
 
 export function SacredSitePage({
   site,
+  tour,
   allSites,
   itineraryDays,
   articles,
   onNavigate,
   onJumpToSiteItinerary,
 }: SacredSitePageProps) {
+  const effectiveTour = tour ?? FALLBACK_TOUR;
   const geo = getSacredSiteGeoByCode(site.code);
   const matchingDays = itineraryDays.filter((d) => d.highlight_site_code === site.code);
   const relatedArticles = articles.filter((a) => a.linked_holy_site_code === site.code);
   const siblingSites = allSites.filter((s) => s.code !== site.code);
+  const sharePayload = buildSacredSiteSharePayload(site);
 
   const handleLink = (e: React.MouseEvent<HTMLAnchorElement>, path: string, hash?: string) => {
     e.preventDefault();
@@ -74,6 +81,13 @@ export function SacredSitePage({
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-[#57473D]">
             {site.short_desc}
           </p>
+          <div className="mt-5 pt-4 border-t border-[#E4D9C8]">
+            <SocialShareBar
+              payload={sharePayload}
+              variant="inline"
+              heading="Chia sẻ Thánh tích"
+            />
+          </div>
         </header>
 
         {/* Hero Artwork Frame */}
@@ -210,13 +224,19 @@ export function SacredSitePage({
             )}
 
             <div className="p-5 sm:p-6 rounded-lg bg-[#FAF7F2] border border-[#C9963B]/70">
-              <p className="text-xs font-medium text-[#965310]">Hành trình 12 ngày Ấn Độ – Nepal</p>
+              <p className="text-xs font-medium text-[#965310] tabular-nums">
+                Đầu Xuân Đinh Mùi 2027 · {effectiveTour.solar_dates_label}
+              </p>
               <h2 className="mt-1.5 font-serif text-2xl font-semibold text-[#2A1E17]">
                 Cùng đoàn chiêm bái {site.name}
               </h2>
               <p className="mt-2 text-sm text-[#57473D] leading-relaxed">
-                Chương trình trọn gói 25 triệu VNĐ (đồ chay thuần Việt mỗi ngày, nghỉ tự viện &amp;
-                khách sạn tiêu chuẩn, hỗ trợ trọn gói Visa Ấn Độ – Nepal).
+                Chương trình 12 ngày trọn gói{' '}
+                <strong className="text-[#6E2220] tabular-nums">
+                  {formatVnd(effectiveTour.price_vnd)}
+                </strong>{' '}
+                (cơm chay thuần Việt đoàn tự nấu, lưu trú chùa &amp; khách sạn, trọn gói Visa Ấn Độ
+                1 năm &amp; Nepal).
               </p>
               <div className="mt-5 flex flex-col gap-2.5">
                 <a

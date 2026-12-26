@@ -348,7 +348,7 @@ describe('Module D — SEO / GEO, Sitemap, Robots & XSS-Safe JSON-LD', () => {
     expect(robots).toContain('Sitemap: https://duongvedatphat.org/sitemap.xml');
   });
 
-  it('builds TouristTrip (25,000,000 VND), FAQPage, Article (Thầy Huyền Diệu Official), and TouristAttraction JSON-LD', () => {
+  it('builds TouristTrip (28,000,000 VND), FAQPage, Article (Thầy Huyền Diệu Official), and TouristAttraction JSON-LD', () => {
     const trip = buildTouristTripJsonLd({
       tour: FALLBACK_TOUR,
       holySites: FALLBACK_PUBLIC_BUNDLE.holy_sites,
@@ -356,7 +356,7 @@ describe('Module D — SEO / GEO, Sitemap, Robots & XSS-Safe JSON-LD', () => {
       remainingSeats: 20,
     });
     expect(trip['@type']).toBe('TouristTrip');
-    expect((trip.offers as Record<string, unknown>).price).toBe('25000000');
+    expect((trip.offers as Record<string, unknown>).price).toBe('28000000');
     expect((trip.offers as Record<string, unknown>).priceCurrency).toBe('VND');
     expect((trip.itinerary as Record<string, unknown>).numberOfItems).toBe(4);
 

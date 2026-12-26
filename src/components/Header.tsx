@@ -3,11 +3,13 @@ import { Menu, X } from 'lucide-react';
 import { LotusMark } from './BuddhistMotifs';
 import { SITE_INFO } from '../data/pilgrimageData';
 
+import type { FontScaleLevel } from '../App';
+
 interface HeaderProps {
   currentPath: string;
   onNavigate: (path: string, hash?: string) => void;
-  largeText: boolean;
-  onToggleLargeText: (enabled: boolean) => void;
+  fontScale: FontScaleLevel;
+  onChangeFontScale: (level: FontScaleLevel) => void;
 }
 
 const NAV_ITEMS: Array<{ label: string; path: string; hash?: string }> = [
@@ -21,8 +23,8 @@ const NAV_ITEMS: Array<{ label: string; path: string; hash?: string }> = [
 export function Header({
   currentPath,
   onNavigate,
-  largeText,
-  onToggleLargeText,
+  fontScale,
+  onChangeFontScale,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -154,34 +156,31 @@ export function Header({
             </a>
           </div>
 
-          {/* Elder-friendly Font Size Control in Mobile Drawer */}
+          {/* Elder-friendly 3-Level Font Size Control in Mobile Drawer */}
           <div className="mt-4 pt-4 border-t border-[#E4D9C8] flex items-center justify-between gap-4">
             <span className="text-xs font-medium text-[#57473D]">Cỡ chữ dễ đọc</span>
             <div className="inline-flex items-center rounded-md border border-[#E4D9C8] bg-[#F2EBE0] p-0.5">
-              <button
-                type="button"
-                onClick={() => onToggleLargeText(false)}
-                aria-pressed={!largeText}
-                className={`px-3 py-1.5 min-h-[36px] text-xs font-semibold rounded transition-colors ${
-                  !largeText
-                    ? 'bg-[#FAF7F2] text-[#6E2220]'
-                    : 'text-[#57473D] hover:text-[#2A1E17]'
-                }`}
-              >
-                A
-              </button>
-              <button
-                type="button"
-                onClick={() => onToggleLargeText(true)}
-                aria-pressed={largeText}
-                className={`px-3 py-1.5 min-h-[36px] text-sm font-semibold rounded transition-colors ${
-                  largeText
-                    ? 'bg-[#FAF7F2] text-[#6E2220]'
-                    : 'text-[#57473D] hover:text-[#2A1E17]'
-                }`}
-              >
-                A+
-              </button>
+              {(
+                [
+                  { id: '1', label: 'A', sizeClass: 'text-xs' },
+                  { id: '1.125', label: 'A+', sizeClass: 'text-sm' },
+                  { id: '1.25', label: 'A++', sizeClass: 'text-sm' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeFontScale(opt.id)}
+                  aria-pressed={fontScale === opt.id}
+                  className={`px-2.5 py-1.5 min-h-[36px] ${opt.sizeClass} font-semibold rounded transition-colors ${
+                    fontScale === opt.id
+                      ? 'bg-[#FAF7F2] text-[#6E2220]'
+                      : 'text-[#57473D] hover:text-[#2A1E17]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
 

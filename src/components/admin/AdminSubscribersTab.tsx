@@ -41,7 +41,7 @@ export function AdminSubscribersTab() {
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [subject, setSubject] = useState('[Đường Về Đất Phật] Cập nhật lịch trình hành hương mới nhất');
   const [headline, setHeadline] = useState('Thông báo lịch trình & đợt khởi hành mới');
-  const [highlightDates, setHighlightDates] = useState('20/10 – 31/10/2026 (DL) · 11/09 – 22/09 (ÂL)');
+  const [highlightDates, setHighlightDates] = useState('02/03 – 14/03/2027 (DL) · 25/01 – 07/02 Đinh Mùi (ÂL)');
   const [messageBody, setMessageBody] = useState(
     'Kính thưa quý đồng đạo,\n\nBan tổ chức Đường Về Đất Phật trân trọng gửi tới quý vị thông tin cập nhật mới nhất về lịch trình 12 ngày chiêm bái Tứ Động Tâm Ấn Độ – Nepal.\n\nQuý đồng đạo vui lòng nhấn vào nút bên dưới để xem chi tiết từng ngày và tải bản PDF mới nhất.'
   );
@@ -300,7 +300,7 @@ export function AdminSubscribersTab() {
                 type="text"
                 value={highlightDates}
                 onChange={(e) => setHighlightDates(e.target.value)}
-                placeholder="Ví dụ: 20/10 – 31/10/2026 (DL)"
+                placeholder="Ví dụ: 02/03 – 14/03/2027 (DL)"
                 className="mt-1 w-full min-h-[42px] px-3 py-2 rounded-md border border-[#D8CBB8] text-sm text-[#2A1E17]"
               />
             </div>

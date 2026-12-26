@@ -58,8 +58,8 @@ export function BookingLookupPage({
     const cleanCode = code.trim().toUpperCase();
     const cleanPhone = phone.trim();
 
-    if (!/^DP26-[A-Z0-9]{4}$/.test(cleanCode)) {
-      setErrorMessage('Mã giữ chỗ có dạng DP26-XXXX (ví dụ: DP26-8K2M). Vui lòng kiểm tra lại.');
+    if (!/^[A-Z0-9]{3,12}-[A-Z0-9]{4}$/.test(cleanCode)) {
+      setErrorMessage('Mã giữ chỗ có dạng DP26-XXXX hoặc DP27-XXXX. Vui lòng kiểm tra lại.');
       return;
     }
 
@@ -145,6 +145,83 @@ export function BookingLookupPage({
         )
       )
     : 0;
+
+  const isBookingActive = Boolean(result && result.booking.booking_status !== 'cancelled');
+  const isPhase1Done = Boolean(
+    result &&
+      (result.booking.payment_status === 'paid' ||
+        result.booking.paid_amount_vnd >= result.booking.phase1_required_vnd)
+  );
+  const isVisaDone = Boolean(
+    result &&
+      result.pilgrims.length > 0 &&
+      result.pilgrims.every(
+        (p) =>
+          (p.india_visa_status === 'approved' || p.india_visa_status === 'submitted') &&
+          (p.nepal_visa_status === 'approved' || p.nepal_visa_status === 'submitted')
+      )
+  );
+  const hasAnyVisaProgress = Boolean(
+    result &&
+      (result.documents.length > 0 ||
+        result.pilgrims.some(
+          (p) => p.india_visa_status !== 'not_started' || p.nepal_visa_status !== 'not_started'
+        ))
+  );
+  const isReadyToDepart = Boolean(
+    result &&
+      result.booking.payment_status === 'paid' &&
+      result.booking.booking_status === 'confirmed'
+  );
+
+  const milestoneSteps = [
+    {
+      step: '01',
+      title: 'Đã giữ chỗ',
+      desc: isBookingActive
+        ? `Mã ${result!.booking.booking_code} đã ghi nhận`
+        : 'Gửi phiếu & nhận mã DP26-XXXX',
+      state: isBookingActive ? ('done' as const) : ('idle' as const),
+    },
+    {
+      step: '02',
+      title: 'Cọc đợt 1',
+      desc: isPhase1Done
+        ? 'Đã xác nhận tiền cọc đợt 1'
+        : '15.000.000 VNĐ giữ vé & Visa',
+      state: isPhase1Done
+        ? ('done' as const)
+        : isBookingActive
+          ? ('current' as const)
+          : ('idle' as const),
+    },
+    {
+      step: '03',
+      title: 'Hồ sơ & Visa',
+      desc: isVisaDone
+        ? 'Đã nộp / duyệt Visa Ấn Độ & Nepal'
+        : hasAnyVisaProgress
+          ? `Đã nộp ${result!.documents.length} tệp · Đang làm Visa`
+          : 'Nộp ảnh hộ chiếu & ảnh thẻ 4x6',
+      state: isVisaDone
+        ? ('done' as const)
+        : isPhase1Done || hasAnyVisaProgress
+          ? ('current' as const)
+          : ('idle' as const),
+    },
+    {
+      step: '04',
+      title: 'Sẵn sàng khởi hành',
+      desc: isReadyToDepart
+        ? 'Hoàn tất trọn gói · Chờ ngày tập trung'
+        : 'Hoàn tất đợt 2 & nhận phổ biến đoàn',
+      state: isReadyToDepart
+        ? ('done' as const)
+        : isVisaDone
+          ? ('current' as const)
+          : ('idle' as const),
+    },
+  ];
 
   return (
     <section className="py-10 sm:py-16 min-h-[75vh]">
@@ -238,6 +315,44 @@ export function BookingLookupPage({
             </div>
           )}
         </form>
+
+        {/* 4-Step Visual Pilgrimage Progress Tracker */}
+        <div
+          aria-label="Lộ trình 4 bước chuẩn bị hồ sơ hành hương"
+          className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+        >
+          {milestoneSteps.map((m) => (
+            <div
+              key={m.step}
+              className={`p-4 rounded-lg border transition-colors ${
+                m.state === 'done'
+                  ? 'bg-[#FAF7F2] border-[#C9963B]'
+                  : m.state === 'current'
+                    ? 'bg-[#F2EBE0]/85 border-[#6E2220]/50'
+                    : 'bg-[#FAF7F2]/75 border-[#E4D9C8]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold tracking-wide text-[#965310] tabular-nums">
+                  Bước {m.step}
+                </span>
+                {m.state === 'done' && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E5E3E]">
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Hoàn tất</span>
+                  </span>
+                )}
+                {m.state === 'current' && (
+                  <span className="text-[11px] font-semibold text-[#6E2220]">Đang thực hiện</span>
+                )}
+              </div>
+              <p className="mt-1.5 font-serif text-lg font-semibold text-[#2A1E17] leading-snug">
+                {m.title}
+              </p>
+              <p className="mt-1 text-xs text-[#57473D] leading-relaxed">{m.desc}</p>
+            </div>
+          ))}
+        </div>
 
         {/* Lookup Result Panel */}
         {result && (

@@ -1,7 +1,10 @@
-import { ArrowLeft, Check, Download, Phone, Printer, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Check, Download, FileDown, Phone, Plane, Printer, RefreshCw } from 'lucide-react';
+import { RETURN_FLIGHT_INFO, SITE_INFO } from '../data/pilgrimageData';
 import type { PublicTourBundleResponse } from '../lib/publicApi';
 import { formatVnd } from '../lib/publicApi';
+import { buildItinerarySharePayload } from '../lib/socialShare';
 import { LotusMark, ResilientImage } from './BuddhistMotifs';
+import { SocialShareBar } from './SocialShareBar';
 
 interface ItineraryPdfPageProps {
   bundle: PublicTourBundleResponse;
@@ -36,6 +39,10 @@ export function ItineraryPdfPage({
   const { tour, holy_sites: holySites, itinerary_days: days, itinerary_meta: meta } = bundle;
   const updatedLabel = formatUpdatedDateVi(meta.updated_at || tour.updated_at);
   const phoneRaw = tour.coordinator_phone.replace(/[^\d+]/g, '') || '0388770353';
+  const sharePayload = buildItinerarySharePayload(tour, {
+    path: '/lich-trinh-pdf',
+    meta,
+  });
 
   const handlePrintPdf = () => {
     window.print();
@@ -66,7 +73,7 @@ export function ItineraryPdfPage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {onRefresh && (
               <button
                 type="button"
@@ -77,21 +84,38 @@ export function ItineraryPdfPage({
                 <RefreshCw className="w-4 h-4" />
               </button>
             )}
+            <a
+              href={SITE_INFO.pdfUrl}
+              download="Hanh_Huong_An_Do_Nepal_2027_Infographic.pdf"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md border border-[#DFB262]/60 bg-[#3B1210]/70 text-[#FAF7F2] text-xs sm:text-sm font-medium hover:bg-[#FAF7F2]/10 transition-colors whitespace-nowrap"
+            >
+              <FileDown className="w-4 h-4 text-[#DFB262]" />
+              <span>Tải PDF gốc 2027</span>
+            </a>
             <button
               type="button"
               onClick={handlePrintPdf}
               className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-md bg-[#DFB262] text-[#3B1210] text-xs sm:text-sm font-semibold hover:bg-[#E7C27D] transition-colors whitespace-nowrap shadow-xs"
             >
               <Download className="w-4 h-4" />
-              <span>Tải / In lịch trình PDF</span>
+              <span>In / Lưu PDF đồng bộ</span>
             </button>
           </div>
         </div>
-        <div className="bg-[#3B1210] border-t border-[#FAF7F2]/10 px-4 py-1.5 text-center text-[11px] text-[#E7DAC9]">
-          <Printer className="w-3.5 h-3.5 inline-block mr-1.5 text-[#DFB262] -mt-0.5" />
-          Mẹo tải PDF đẹp chuẩn màu: Bấm <strong>Tải / In lịch trình PDF</strong> → chọn đích{' '}
-          <strong>Lưu dưới dạng PDF (Save as PDF)</strong> và bật tùy chọn{' '}
-          <strong>Đồ họa nền (Background graphics)</strong>.
+        <div className="bg-[#3B1210] border-t border-[#FAF7F2]/10 px-4 py-2">
+          <div className="mx-auto max-w-[980px] flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <p className="text-[11px] text-[#E7DAC9]">
+              <Printer className="w-3.5 h-3.5 inline-block mr-1.5 text-[#DFB262] -mt-0.5" />
+              Mẹo in đẹp chuẩn màu: chọn <strong>Lưu dưới dạng PDF</strong> &amp; bật{' '}
+              <strong>Đồ họa nền (Background graphics)</strong>.
+            </p>
+            <SocialShareBar
+              payload={sharePayload}
+              variant="inline"
+              tone="dark"
+              heading="Chia sẻ 1 chạm"
+            />
+          </div>
         </div>
       </div>
 
@@ -329,6 +353,37 @@ export function ItineraryPdfPage({
               );
             })}
           </div>
+
+          {/* Return Flight Highlight Block matching the Spring 2027 Infographic */}
+          <div className="mt-5 pdf-break-avoid rounded-md bg-[#F6EFE2] border border-[#DFC9A4] p-4 print-exact">
+            <p className="font-serif text-base sm:text-lg font-bold text-[#6E2220] flex items-center justify-center gap-2">
+              <Plane className="w-4 h-4 text-[#965310] shrink-0" />
+              <span>Thông Tin Chuyến Bay Về — {RETURN_FLIGHT_INFO.dateLabel}</span>
+            </p>
+            <div className="mt-3 grid grid-cols-3 gap-2.5 text-center">
+              <div className="rounded bg-white border border-[#E4D9C8] px-2.5 py-2.5">
+                <p className="font-serif text-lg sm:text-xl font-bold text-[#2A1E17] tabular-nums">
+                  {RETURN_FLIGHT_INFO.departTime}
+                </p>
+                <p className="text-[11px] text-[#57473D]">{RETURN_FLIGHT_INFO.departAirport}</p>
+              </div>
+              <div className="rounded bg-white border border-[#E4D9C8] px-2.5 py-2.5">
+                <p className="font-serif text-base sm:text-lg font-bold text-[#965310] tabular-nums">
+                  {RETURN_FLIGHT_INFO.transitTime}
+                </p>
+                <p className="text-[11px] text-[#57473D]">{RETURN_FLIGHT_INFO.transitAirport}</p>
+              </div>
+              <div className="rounded bg-white border border-[#E4D9C8] px-2.5 py-2.5">
+                <p className="font-serif text-lg sm:text-xl font-bold text-[#6E2220] tabular-nums">
+                  {RETURN_FLIGHT_INFO.arriveTime}
+                </p>
+                <p className="text-[11px] text-[#57473D]">{RETURN_FLIGHT_INFO.arriveAirport}</p>
+              </div>
+            </div>
+            <p className="mt-3 text-center text-xs font-medium text-[#2E5E3E]">
+              ✓ {RETURN_FLIGHT_INFO.baggageNote}
+            </p>
+          </div>
         </section>
 
         {/* 4. TWO-COLUMN COST & IMPORTANT PREP NOTES */}
@@ -442,7 +497,11 @@ export function ItineraryPdfPage({
             </div>
           </div>
 
-          <p className="mt-4 text-[10px] text-[#E7DAC9]/75 tabular-nums">
+          <p className="mt-4 font-serif text-xs sm:text-sm font-semibold tracking-[0.16em] text-[#DFB262]">
+            NAM MÔ BỔN SƯ THÍCH CA MÂU NI PHẬT · NAM MÔ A DI ĐÀ PHẬT
+          </p>
+
+          <p className="mt-2 text-[10px] text-[#E7DAC9]/75 tabular-nums">
             duongvedatphat.org · {tour.subtitle} ({tour.solar_dates_label})
             {updatedLabel ? ` · Cập nhật trực tiếp ngày ${updatedLabel}` : ''}
           </p>

@@ -198,7 +198,7 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
             <p className="font-serif text-lg font-semibold leading-none text-[#FAF7F2] truncate">
               Đường Về Đất Phật
             </p>
-            <p className="text-[11px] text-[#DFB262] mt-1">Ban Tổ Chức · 2026</p>
+            <p className="text-[11px] text-[#DFB262] mt-1">Ban Tổ Chức · Xuân 2027</p>
           </div>
         </div>
 
@@ -345,10 +345,10 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#2A1E17]">
-                    Tổng quan đoàn Hành Hương 2026
+                    Tổng quan đoàn Hành Hương Đầu Xuân 2027
                   </h1>
                   <p className="text-xs sm:text-sm text-[#57473D] mt-0.5">
-                    Khởi hành 20/10 – 31/10/2026 (DL) · 11/09 – 22/09 (ÂL)
+                    Khởi hành 02/03 – 14/03/2027 (DL) · 25/01 – 07/02 Đinh Mùi (ÂL)
                   </p>
                 </div>
                 <button
@@ -433,7 +433,7 @@ export function AdminPortalPage({ onNavigatePublic }: AdminPortalPageProps) {
                           </dd>
                         </div>
                         <div className="py-2.5 flex items-center justify-between">
-                          <dt className="text-[#57473D]">Đợt 2 (Hoàn tất 10.000.000 VNĐ/khách)</dt>
+                          <dt className="text-[#57473D]">Đợt 2 (Hoàn tất 13.000.000 VNĐ/khách)</dt>
                           <dd className="font-semibold text-[#2A1E17] tabular-nums">
                             {formatVnd(summary.collected_phase2_vnd)}
                           </dd>

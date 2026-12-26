@@ -1,12 +1,24 @@
 import { useState, useEffect } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, FileText, Mail, PlayCircle } from 'lucide-react';
-import type { ItineraryDayEntity, ItineraryMetaEntity } from '../domain/entities';
-import { type ItineraryRegion } from '../data/pilgrimageData';
-import { FALLBACK_PUBLIC_BUNDLE } from '../data/publicContentFallback';
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Mail,
+  Plane,
+  PlayCircle,
+} from 'lucide-react';
+import type { ItineraryDayEntity, ItineraryMetaEntity, TourEntity } from '../domain/entities';
+import { RETURN_FLIGHT_INFO, type ItineraryRegion } from '../data/pilgrimageData';
+import { FALLBACK_PUBLIC_BUNDLE, FALLBACK_TOUR } from '../data/publicContentFallback';
 import type { PublicArticleSummary } from '../lib/publicApi';
+import { buildItinerarySharePayload } from '../lib/socialShare';
 import { ResilientImage } from './BuddhistMotifs';
+import { SocialShareBar } from './SocialShareBar';
 
 interface ItinerarySectionProps {
+  tour?: TourEntity;
   itineraryDays: ItineraryDayEntity[];
   itineraryMeta?: ItineraryMetaEntity;
   solarDatesLabel?: string;
@@ -20,6 +32,7 @@ interface ItinerarySectionProps {
 }
 
 export function ItinerarySection({
+  tour,
   itineraryDays,
   itineraryMeta,
   solarDatesLabel,
@@ -31,9 +44,14 @@ export function ItinerarySection({
   onOpenArticle,
   onOpenPdf,
 }: ItinerarySectionProps) {
+  const effectiveTour = tour ?? FALLBACK_TOUR;
   const days = itineraryDays.length > 0 ? itineraryDays : FALLBACK_PUBLIC_BUNDLE.itinerary_days;
   const routeSummary = itineraryMeta?.route_summary || FALLBACK_PUBLIC_BUNDLE.itinerary_meta.route_summary;
   const dayPhotosMap = itineraryMeta?.day_photos ?? FALLBACK_PUBLIC_BUNDLE.itinerary_meta.day_photos;
+  const sharePayload = buildItinerarySharePayload(effectiveTour, {
+    path: '/#lich-trinh',
+    meta: itineraryMeta,
+  });
   const regionFilters: { id: ItineraryRegion; label: string }[] = [
     { id: 'all', label: `Tất cả (${days.length} chặng)` },
     { id: 'an-do', label: 'Ấn Độ' },
@@ -41,7 +59,9 @@ export function ItinerarySection({
     { id: 'chuyen-bay', label: 'Bay đi & về' },
   ];
   const [regionFilter, setRegionFilter] = useState<ItineraryRegion>('all');
-  const [expandedDayNumbers, setExpandedDayNumbers] = useState<number[]>([0, 1, 2]);
+  const [expandedDayNumbers, setExpandedDayNumbers] = useState<number[]>([
+    days[0]?.day_number ?? 1,
+  ]);
 
   useEffect(() => {
     if (!focusedSiteId) return;
@@ -112,7 +132,7 @@ export function ItinerarySection({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
             <p className="text-xs sm:text-sm font-medium text-[#965310] tracking-wide">
-              Lịch Trình Chi Tiết Từng Ngày · {solarDatesLabel || '19/10 – 31/10/2026'}
+              Lịch Trình Chi Tiết Từng Ngày · {solarDatesLabel || '02/03 – 14/03/2027 (DL)'}
             </p>
             <h2 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-[2.65rem] font-semibold text-[#2A1E17] leading-tight">
               Từng bước chân an lạc qua hành trình đất Phật
@@ -164,48 +184,58 @@ export function ItinerarySection({
           </div>
         )}
 
-        {/* Filter Controls + Quick Day Selector Strip */}
-        <div className="mt-5 space-y-4">
-          <div
-            role="tablist"
-            aria-label="Lọc lịch trình theo chặng"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F2EBE0] border border-[#E4D9C8]"
-          >
-            {regionFilters.map((tab) => {
-              const active = regionFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    if (focusedSiteId) onClearFocusedSite();
-                    if (focusedDayNumber !== null) onClearFocusedDay();
-                    setRegionFilter(tab.id);
-                    const nextDays = days.filter((d) =>
-                      tab.id === 'all' ? true : d.region === tab.id
-                    );
-                    if (tab.id !== 'all') {
-                      setExpandedDayNumbers(nextDays.map((d) => d.day_number));
-                    }
-                  }}
-                  className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[#FAF7F2] text-[#6E2220] shadow-xs'
-                      : 'text-[#57473D] hover:text-[#2A1E17]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+        {/* Sticky Filter Controls + Quick Day Jump Rail */}
+        <div className="sticky top-14 sm:top-16 z-20 mt-6 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 py-3 bg-[#FAF7F2]/95 backdrop-blur-md border-y border-[#E4D9C8] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div
+              role="tablist"
+              aria-label="Lọc lịch trình theo chặng"
+              className="inline-flex flex-nowrap overflow-x-auto no-scrollbar max-w-full items-center gap-1 p-1 rounded-lg bg-[#F2EBE0] border border-[#E4D9C8]"
+            >
+              {regionFilters.map((tab) => {
+                const active = regionFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      if (focusedSiteId) onClearFocusedSite();
+                      if (focusedDayNumber !== null) onClearFocusedDay();
+                      setRegionFilter(tab.id);
+                      const nextDays = days.filter((d) =>
+                        tab.id === 'all' ? true : d.region === tab.id
+                      );
+                      if (tab.id !== 'all') {
+                        setExpandedDayNumbers(nextDays.map((d) => d.day_number));
+                      }
+                    }}
+                    className={`px-3 py-1.5 min-h-[36px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#FAF7F2] text-[#6E2220] shadow-xs'
+                        : 'text-[#57473D] hover:text-[#2A1E17]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleAll}
+              className="hidden sm:inline-flex items-center px-3 py-1.5 min-h-[36px] rounded-md border border-[#E4D9C8] bg-[#FAF7F2] text-xs font-medium text-[#57473D] hover:text-[#6E2220] hover:border-[#C9963B] transition-colors whitespace-nowrap shrink-0"
+            >
+              {allExpanded ? 'Thu gọn tất cả' : 'Mở xem tất cả ngày'}
+            </button>
           </div>
 
           {/* Quick-jump horizontal day rail */}
           <div
             aria-label="Chọn nhanh từng ngày"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
           >
             {days.map((day) => {
               const isOpen = expandedDayNumbers.includes(day.day_number);
@@ -214,7 +244,7 @@ export function ItinerarySection({
                   key={day.id}
                   type="button"
                   onClick={() => jumpToDay(day.day_number)}
-                  className={`px-3 py-2 min-h-[40px] rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
+                  className={`px-3 py-1.5 min-h-[36px] rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
                     isOpen
                       ? 'border-[#6E2220] bg-[#6E2220] text-[#FAF7F2]'
                       : 'border-[#E4D9C8] bg-[#FAF7F2] text-[#57473D] hover:border-[#B86B1A] hover:text-[#2A1E17]'
@@ -228,7 +258,7 @@ export function ItinerarySection({
         </div>
 
         {/* Vertical Timeline List */}
-        <div className="mt-8 divide-y divide-[#E4D9C8] border-y border-[#E4D9C8]">
+        <div className="mt-4 divide-y divide-[#E4D9C8] border-b border-[#E4D9C8]">
           {filteredDays.map((day) => {
             const isOpen = expandedDayNumbers.includes(day.day_number);
             const isHighlighted =
@@ -242,7 +272,7 @@ export function ItinerarySection({
               <article
                 key={day.id}
                 id={`itinerary-day-${day.day_number}`}
-                className={`scroll-mt-24 transition-colors duration-200 ${
+                className={`scroll-mt-44 sm:scroll-mt-40 transition-colors duration-200 ${
                   isHighlighted ? 'bg-[#F2EBE0]/80' : 'bg-transparent'
                 }`}
               >
@@ -409,6 +439,59 @@ export function ItinerarySection({
             );
           })}
         </div>
+
+        {/* Return Flight Highlight Card (Chủ Nhật 14/03/2027 — Gaya → Bangkok → TP.HCM) */}
+        <div className="mt-8 rounded-lg border border-[#C9963B]/60 bg-[#FAF7F2] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E4D9C8]">
+            <p className="text-xs sm:text-sm font-semibold text-[#6E2220] inline-flex items-center gap-2">
+              <Plane className="w-4 h-4 text-[#965310] shrink-0" />
+              <span>Thông Tin Chuyến Bay Về — {RETURN_FLIGHT_INFO.dateLabel}</span>
+            </p>
+            <span className="text-xs font-medium text-[#7A6A5F] tabular-nums">
+              GAY → BKK → SGN
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center text-center sm:text-left">
+            <div className="p-3.5 rounded-md bg-[#F2EBE0]/65 border border-[#E4D9C8]">
+              <p className="font-serif text-2xl font-semibold text-[#2A1E17] tabular-nums">
+                {RETURN_FLIGHT_INFO.departTime}
+              </p>
+              <p className="mt-0.5 text-xs sm:text-sm text-[#57473D]">
+                {RETURN_FLIGHT_INFO.departAirport}
+              </p>
+            </div>
+            <div className="p-3.5 rounded-md bg-[#F2EBE0]/65 border border-[#E4D9C8]">
+              <p className="font-serif text-xl sm:text-2xl font-semibold text-[#965310] tabular-nums">
+                {RETURN_FLIGHT_INFO.transitTime}
+              </p>
+              <p className="mt-0.5 text-xs sm:text-sm text-[#57473D]">
+                {RETURN_FLIGHT_INFO.transitAirport}
+              </p>
+            </div>
+            <div className="p-3.5 rounded-md bg-[#F2EBE0]/65 border border-[#E4D9C8]">
+              <p className="font-serif text-2xl font-semibold text-[#6E2220] tabular-nums">
+                {RETURN_FLIGHT_INFO.arriveTime}
+              </p>
+              <p className="mt-0.5 text-xs sm:text-sm text-[#57473D]">
+                {RETURN_FLIGHT_INFO.arriveAirport}
+              </p>
+            </div>
+          </div>
+
+          <p className="mt-4 text-xs sm:text-sm text-[#2E5E3E] font-medium inline-flex items-start gap-2">
+            <Check className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.5} />
+            <span>{RETURN_FLIGHT_INFO.baggageNote}</span>
+          </p>
+        </div>
+
+        {/* 1-Tap Vietnamese Social Share Strip for the Full Itinerary */}
+        <SocialShareBar
+          payload={sharePayload}
+          heading="Chia sẻ lịch trình 12 ngày Đầu Xuân 2027"
+          subtitle="Gửi nhanh lịch trình chiêm bái Tứ Động Tâm cho người thân, bạn đạo qua Zalo, Facebook, Messenger hoặc Telegram chỉ với 1 chạm."
+          className="mt-6"
+        />
       </div>
     </section>
   );

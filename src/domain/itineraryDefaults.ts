@@ -5,56 +5,61 @@ import type {
   ItineraryPrepNoteItem,
 } from './entities';
 
-export const DEFAULT_ITINERARY_PROGRAM_BADGE = 'CHƯƠNG TRÌNH HÀNH HƯƠNG TÂM LINH 2026';
+export const DEFAULT_ITINERARY_PROGRAM_BADGE =
+  'ĐẦU XUÂN ĐINH MÙI 2027 • 12 NGÀY HÀNH HƯƠNG';
 
 export const DEFAULT_ITINERARY_ROUTE_SUMMARY =
-  'TP.HCM → Kolkata → Bodh Gaya → Vương Xá → Nalanda → Vaishali → Kushinagar → Lumbini (Nepal) → Shravasti → Varanasi → TP.HCM';
+  'TP.HCM → New Delhi → Bodh Gaya → Nalanda → Vaishali → Kushinagar → Lumbini (Nepal) → Shravasti → Varanasi → Gaya → Bangkok → TP.HCM';
 
 export const DEFAULT_OPENING_VOW =
-  '“Trở về nguồn cội đạo mầu để mở lòng từ bi, gạn lọc tâm ý và vun bồi đức hạnh — gieo hạt giống an lạc cho bản thân, gia đình và hộ trì Phật pháp.”';
+  '“Không đơn thuần là chuyến tham quan, đây là hành trình trở về cội nguồn tâm linh — nơi Đức Thế Tôn thị hiện, chứng ngộ chân lý và hoằng truyền Chánh pháp. Mỗi bước chân trên đất Phật là cơ hội nhìn lại chính mình, nuôi dưỡng lòng từ bi và thực hành tinh thần Học Phật – Tu Nhân.”';
 
 export const DEFAULT_CLOSING_VOW =
-  '“Nguyện đem chút công đức phụng sự Tam Bảo, thành tâm phục vụ, góp chút duyên lành cho đạo và đời — kính chúc quý đồng đạo chuyến hành hương trọn vẹn, trang nghiêm và đầy đủ thiện duyên.”';
+  '“Nguyện đem chút công đức phụng sự Tam Bảo, thành tâm kết nối những tấm lòng đồng đạo, góp một chút duyên lành cho đạo và đời. Nguyện cho tất cả chúng sanh đều được an vui, lợi lạc và cùng hướng về con đường giác ngộ.”';
 
 export const DEFAULT_ITINERARY_PILLARS: ItineraryPillarItem[] = [
   {
     value: '12 Ngày',
-    title: 'Trọn vẹn thảnh thơi',
-    detail: 'Khởi hành rạng sáng 20/10 (Tập trung tối 19/10 tại TSN)',
+    title: 'Đầu Xuân Đinh Mùi 2027',
+    detail: '02/03 – 14/03/2027 (ÂL: 25/01 – 07/02 Đinh Mùi)',
   },
   {
     value: '4 Thánh Tích',
     title: 'Chiêm bái Tứ Động Tâm',
-    detail: 'Bồ Đề Đạo Tràng • Lộc Uyển • Câu Thi Na • Lâm Tỳ Ni',
+    detail: 'Bồ Đề Đạo Tràng • Câu Thi Na • Lâm Tỳ Ni • Vườn Lộc Uyển',
   },
   {
-    value: '2 Quốc Gia',
-    title: 'Xuyên biên giới Ấn – Nepal',
-    detail: 'Hành trình xuyên biên giới Ấn Độ & Nepal',
+    value: '2 Đường Bay',
+    title: 'Đi New Delhi • Về Bangkok',
+    detail: 'Đi SGN → DEL → GAY • Về GAY → BKK → SGN',
   },
   {
     value: 'Chay Việt Nam',
     title: 'Thanh tịnh & ấm áp',
-    detail: 'Đoàn tự nấu thanh tịnh, nghỉ chùa & khách sạn',
+    detail: 'Cơm chay Việt Nam do đoàn tự nấu, nghỉ chùa & khách sạn',
   },
 ];
 
 export const DEFAULT_ITINERARY_PREP_NOTES: ItineraryPrepNoteItem[] = [
   {
-    title: 'Hộ chiếu & ảnh',
-    detail: 'Hộ chiếu gốc còn hạn tối thiểu 6 tháng; chuẩn bị 2–4 ảnh thẻ 4x6.',
+    title: 'Hộ chiếu & hồ sơ Visa',
+    detail:
+      'Hộ chiếu gốc còn hạn tối thiểu 06 tháng (đến 02/09/2027); ảnh thẻ 4×6 để hoàn thiện Visa Ấn Độ 1 năm & giấy tờ nhập cảnh Nepal.',
   },
   {
-    title: 'Hành lý bay',
-    detail: 'Ký gửi 30kg & xách tay 7kg; không để chất lỏng >100ml trong hành lý xách tay.',
+    title: 'Lưu ý hành lý nối chuyến',
+    detail:
+      'Chiều đi (03/03) quá cảnh New Delhi cần nhận & ký gửi lại hành lý. Chiều về (14/03) quá cảnh Bangkok (1h40’) không cần lấy lại hành lý.',
   },
   {
     title: 'Tư trang cá nhân',
-    detail: 'Mang thuốc cá nhân, áo dài tay, giày dép dễ tháo khi vào chùa.',
+    detail:
+      'Thuốc cá nhân, nón, áo dài tay, giày dép dễ tháo khi vào nơi thờ tự; giữ gìn tiền bạc, giấy tờ & tư trang.',
   },
   {
-    title: 'Nề nếp đoàn',
-    detail: 'Đúng giờ giấc, không đi riêng lẻ để đảm bảo an toàn, hòa hợp và trang nghiêm.',
+    title: 'Nề nếp & tinh thần đoàn',
+    detail:
+      'Đúng giờ giấc, đoàn kết, hòa hợp và không tự ý tách đoàn khi chưa có sự đồng ý của trưởng đoàn để đảm bảo an toàn và trang nghiêm.',
   },
 ];
 
@@ -62,13 +67,13 @@ export const DEFAULT_DAY_PHOTOS: Record<string, ItineraryDayPhotoItem[]> = {
   'day-2': [
     {
       image_url: '/api/v1/public/media/images/site_bodh_gaya_1798019419575.jpg',
-      caption: 'Đại Tượng Phật & Bồ Đề Đạo Tràng tại Bodh Gaya',
+      caption: 'Đại tháp Mahabodhi & Bồ Đề Đạo Tràng tại Bodh Gaya',
     },
   ],
   'day-6': [
     {
       image_url: '/api/v1/public/media/images/site_kushinagar_nirvana_1798019418979.jpg',
-      caption: 'Nơi Phật nhập Niết bàn (Kushinagar)',
+      caption: 'Nơi Đức Phật nhập Niết Bàn (Kushinagar)',
     },
   ],
   'day-7': [
@@ -80,11 +85,11 @@ export const DEFAULT_DAY_PHOTOS: Record<string, ItineraryDayPhotoItem[]> = {
   'day-10': [
     {
       image_url: '/api/v1/public/media/images/journey_ganges_dawn_1798019421781.jpg',
-      caption: 'Sông Hằng lúc bình minh',
+      caption: 'Bình minh trên Sông Hằng (Varanasi)',
     },
     {
       image_url: '/api/v1/public/media/images/site_sarnath_stupa_1798019418380.jpg',
-      caption: 'Vườn Lộc Uyển (Sarnath)',
+      caption: 'Đại tháp Dhamek — Vườn Lộc Uyển (Sarnath)',
     },
   ],
 };
@@ -104,7 +109,7 @@ export const PRESET_ITINERARY_GALLERY: ItineraryDayPhotoItem[] = [
   },
   {
     image_url: '/api/v1/public/media/images/site_kushinagar_nirvana_1798019418979.jpg',
-    caption: 'Thánh tích Câu Thi Na — Nơi Phật nhập Niết bàn',
+    caption: 'Thánh tích Câu Thi Na — Nơi Phật nhập Niết Bàn',
   },
   {
     image_url: '/api/v1/public/media/images/site_lumbini_mayadevi_1798019418626.jpg',
@@ -112,7 +117,7 @@ export const PRESET_ITINERARY_GALLERY: ItineraryDayPhotoItem[] = [
   },
   {
     image_url: '/api/v1/public/media/images/journey_ganges_dawn_1798019421781.jpg',
-    caption: 'Bình minh trên dòng sông Hằng (Varanasi)',
+    caption: 'Bình minh trên dòng Sông Hằng (Varanasi)',
   },
 ];
 
@@ -128,6 +133,6 @@ export function buildDefaultItineraryMeta(tourId = 'tour-dp26'): ItineraryMetaEn
     day_photos: Object.fromEntries(
       Object.entries(DEFAULT_DAY_PHOTOS).map(([k, v]) => [k, v.map((img) => ({ ...img }))])
     ),
-    updated_at: '2026-04-01T09:00:00Z',
+    updated_at: '2026-12-25T09:00:00Z',
   };
 }

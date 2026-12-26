@@ -20,21 +20,21 @@ export const PACKAGE_EXCLUSIONS: string[] = [
 ];
 
 export const DEPOSIT_POLICY_FALLBACK =
-  'Đợt 1 đặt cọc 15.000.000 VNĐ ngay khi xác nhận giữ chỗ để đoàn xuất vé máy bay và tiến hành hồ sơ Visa Ấn Độ. Đợt 2 hoàn tất 10.000.000 VNĐ chậm nhất trước ngày khởi hành 15 ngày (trước 05/10/2026). Trường hợp cần đổi ngày hoặc hủy vì lý do bất khả kháng, đoàn sẽ hoàn trả tối đa phần chi phí chưa phát sinh thực tế sau khi trừ lệ phí vé máy bay và visa đã xuất theo quy định hãng hàng không và lãnh sự quán.';
+  'Đợt 1 đặt cọc 15.000.000 VNĐ ngay khi xác nhận giữ chỗ để đoàn mua vé máy bay và tiến hành hồ sơ Visa Ấn Độ. Đợt 2 hoàn tất 13.000.000 VNĐ chậm nhất trước ngày khởi hành 15 ngày (trước 15/02/2027). Trường hợp cần đổi ngày hoặc hủy vì lý do bất khả kháng, đoàn sẽ hoàn trả tối đa phần chi phí chưa phát sinh thực tế sau khi trừ lệ phí vé máy bay và visa đã xuất theo quy định hãng hàng không và lãnh sự quán.';
 
 export const FALLBACK_TOUR: TourEntity = {
   id: 'tour-dp26',
-  slug: 'hanh-trinh-12-ngay-tro-ve-dat-phat-2026',
+  slug: 'hanh-trinh-12-ngay-tro-ve-dat-phat-xuan-2027',
   title: SITE_INFO.heroHeadline,
-  subtitle: 'Ấn Độ – Nepal · Chiêm Bái Tứ Động Tâm',
-  departure_date: '2026-10-20',
-  return_date: '2026-10-31',
+  subtitle: SITE_INFO.heroSubtitle,
+  departure_date: '2027-03-02',
+  return_date: '2027-03-14',
   solar_dates_label: SITE_INFO.solarDates,
   lunar_dates_label: SITE_INFO.lunarDates,
   gathering_note: SITE_INFO.departureNote,
-  price_vnd: 25_000_000,
+  price_vnd: 28_000_000,
   deposit_phase1_vnd: 15_000_000,
-  deposit_phase2_vnd: 10_000_000,
+  deposit_phase2_vnd: 13_000_000,
   phase2_deadline_days_before: 15,
   max_seats: 30,
   coordinator_name: SITE_INFO.coordinatorName,
@@ -44,19 +44,19 @@ export const FALLBACK_TOUR: TourEntity = {
   deposit_policy_markdown: DEPOSIT_POLICY_FALLBACK,
   pdf_url: SITE_INFO.pdfUrl,
   status: 'open',
-  updated_at: '2026-04-01T00:00:00Z',
+  updated_at: '2026-12-25T09:00:00Z',
 };
 
 export const FALLBACK_ANNOUNCEMENTS: AnnouncementEntity[] = [
   {
     id: 'ann-1',
-    title: 'Chính thức mở ghi danh đoàn Hành Hương Đất Phật tháng 10/2026',
-    body: 'Đoàn khởi hành 20/10 – 31/10/2026 (tập trung tối 19/10 tại Tân Sơn Nhất), giới hạn 30 đồng đạo để bảo đảm sự trang nghiêm và chăm sóc chu đáo. Quý đồng đạo vui lòng kiểm tra hạn hộ chiếu ≥ 6 tháng trước khi nộp hồ sơ Visa đợt 1.',
+    title: 'Mở ghi danh đoàn Hành Hương Đầu Xuân Đinh Mùi 2027 (02/03 – 14/03/2027)',
+    body: 'Đoàn khởi hành 02/03 – 14/03/2027 (Âm lịch 25/01 – 07/02 Đinh Mùi), tập trung 17h00 ngày 02/03 tại sân bay Tân Sơn Nhất. Chi phí trọn gói 28.000.000 VNĐ (Đợt 1 cọc 15 triệu, Đợt 2 hoàn tất 13 triệu trước 15/02/2027). Quý đồng đạo vui lòng kiểm tra hộ chiếu còn hạn ít nhất đến 02/09/2027.',
     severity: 'info',
     is_pinned: true,
     is_published: true,
-    created_at: '2026-04-01T09:00:00Z',
-    updated_at: '2026-04-01T09:00:00Z',
+    created_at: '2026-12-25T09:00:00Z',
+    updated_at: '2026-12-25T09:00:00Z',
   },
 ];
 
@@ -65,37 +65,37 @@ export const FALLBACK_FAQS: FaqEntity[] = [
     id: 'faq-1',
     question: 'Cô bác lớn tuổi (60–75 tuổi) có tham gia hành trình 12 ngày được không?',
     answer:
-      'Hoàn toàn phù hợp. Lịch trình được thiết kế nhịp độ vừa phải, xen kẽ thời gian nghỉ trưa tại chùa và có trọn Ngày 11 tự do tĩnh tâm tại Bồ Đề Đạo Tràng. Xe du lịch đưa đón sát các điểm thánh tích và trưởng đoàn luôn ưu tiên hỗ trợ cô bác lớn tuổi. Nếu có bệnh nền, quý cô bác chỉ cần ghi chú khi đăng ký và mang theo thuốc cá nhân đủ 12 ngày.',
+      'Hoàn toàn phù hợp. Lịch trình Đầu Xuân Đinh Mùi 2027 được sắp xếp nhịp độ vừa phải, xen kẽ thời gian nghỉ trưa tại chùa và có trọn Ngày 11 tu tập, tri ân và hồi hướng tại Bồ Đề Đạo Tràng. Xe du lịch đưa đón suốt tuyến Ấn Độ – Nepal và trưởng đoàn luôn ưu tiên hỗ trợ cô bác lớn tuổi.',
     sort_order: 1,
     is_published: true,
-    updated_at: '2026-04-01T09:00:00Z',
+    updated_at: '2026-12-25T09:00:00Z',
   },
   {
     id: 'faq-2',
     question: 'Đồ ăn chay trên suốt tuyến Ấn Độ – Nepal ra sao, có dễ ăn không?',
     answer:
-      'Đoàn tổ chức nấu đồ chay thuần Việt thanh tịnh mỗi ngày (kể cả nấu cơm đem theo vào các chặng di chuyển xa như Ngày 5 và Ngày 9) để phù hợp khẩu vị, ấm bụng và bảo đảm vệ sinh cho quý đồng đạo, xen kẽ một bữa trải nghiệm nhà hàng chay Ấn Độ chọn lọc vào trưa Ngày 9.',
+      'Đoàn tự nấu cơm chay Việt Nam thanh tịnh mỗi ngày (kể cả chuẩn bị cơm chay mang theo dùng trưa vào chặng dài Ngày 05) để hợp khẩu vị, ấm bụng và bảo đảm vệ sinh cho quý đồng đạo, xen kẽ một bữa trải nghiệm nhà hàng chay Ấn Độ chọn lọc vào trưa Ngày 09 trên đường về Varanasi.',
     sort_order: 2,
     is_published: true,
-    updated_at: '2026-04-01T09:00:00Z',
+    updated_at: '2026-12-25T09:00:00Z',
   },
   {
     id: 'faq-3',
     question: 'Hộ chiếu còn hạn dưới 6 tháng thì xử lý như thế nào?',
     answer:
-      'Theo quy định xuất nhập cảnh Ấn Độ và Nepal, hộ chiếu gốc bắt buộc còn hạn tối thiểu 6 tháng tính từ ngày khởi hành (tức còn hạn ít nhất đến tháng 04/2027). Nếu hộ chiếu sắp hết hạn, quý đồng đạo vẫn có thể đăng ký giữ chỗ trước, đồng thời làm cấp đổi hộ chiếu online qua Cổng Dịch vụ công (thường nhận sau 8–12 ngày làm việc) rồi bổ sung ảnh hộ chiếu mới để đoàn nộp Visa.',
+      'Theo quy định xuất nhập cảnh Ấn Độ và Nepal, hộ chiếu gốc bắt buộc còn hạn tối thiểu 06 tháng tính từ ngày khởi hành 02/03/2027 (tức còn hạn ít nhất đến ngày 02/09/2027). Nếu hộ chiếu sắp hết hạn, quý đồng đạo vẫn có thể đăng ký giữ chỗ trước, đồng thời cấp đổi hộ chiếu online qua Cổng Dịch vụ công rồi bổ sung ảnh hộ chiếu mới để đoàn nộp Visa.',
     sort_order: 3,
     is_published: true,
-    updated_at: '2026-04-01T09:00:00Z',
+    updated_at: '2026-12-25T09:00:00Z',
   },
   {
     id: 'faq-4',
-    question: 'Thủ tục xuất nhập cảnh qua biên giới Ấn Độ – Nepal mất bao lâu?',
+    question: 'Chuyến bay nối chuyến đi New Delhi và về Bangkok có cần lấy lại hành lý không?',
     answer:
-      'Vào trưa Ngày 6 (từ Kushinagar sang Lumbini) và sáng Ngày 8 (từ Nepal trở lại Ấn Độ), đoàn làm thủ tục biên giới khoảng 2–3 tiếng tùy lượng khách hành hương. Trưởng đoàn và hướng dẫn viên sẽ hỗ trợ trọn gói tờ khai và sắp xếp dùng bữa trưa chu đáo ngay khu vực cửa khẩu.',
+      'Chiều đi (02–03/03, SGN → DEL → GAY) khi quá cảnh tại New Delhi, đoàn cần nhận và ký gửi lại hành lý cho chặng nội địa đi Gaya (hướng dẫn viên hỗ trợ trọn vẹn). Chiều về (Chủ Nhật 14/03, GAY → BKK → SGN) nối chuyến 1h40’ tại Bangkok, theo thông tin vé KHÔNG cần lấy và ký gửi lại hành lý.',
     sort_order: 4,
     is_published: true,
-    updated_at: '2026-04-01T09:00:00Z',
+    updated_at: '2026-12-25T09:00:00Z',
   },
   {
     id: 'faq-5',
@@ -104,7 +104,7 @@ export const FALLBACK_FAQS: FaqEntity[] = [
       'Tại các tự viện, đoàn sắp xếp phòng nghỉ trang nghiêm theo giới tính (2–4 người/phòng tùy chùa). Tại các đêm nghỉ khách sạn, nếu quý đồng đạo đi một mình nhưng muốn ở phòng đơn riêng hoàn toàn, vui lòng chọn mục Phòng đơn khi đăng ký để Tịnh Thanh báo mức phụ thu thực tế trước khi chốt chỗ.',
     sort_order: 5,
     is_published: true,
-    updated_at: '2026-04-01T09:00:00Z',
+    updated_at: '2026-12-25T09:00:00Z',
   },
 ];
 
@@ -128,7 +128,7 @@ export const FALLBACK_ARTICLES: ArticleEntity[] = [
     status: 'published',
     sort_order: 1,
     published_at: '2026-04-01T08:00:00Z',
-    updated_at: '2026-04-01T08:00:00Z',
+    updated_at: '2026-12-25T08:00:00Z',
   },
   {
     id: 'art-1',
@@ -137,7 +137,7 @@ export const FALLBACK_ARTICLES: ArticleEntity[] = [
     excerpt:
       'Cơ duyên từ năm 1969 khi Thầy Thích Huyền Diệu lần đầu đến Bồ Đề Đạo Tràng, phát nguyện dựng ngôi chùa Việt đầu tiên từ 450 m² vươn lên 30.000 m².',
     content_markdown:
-      'Năm 1969, khi đang theo học tại Pháp, Thầy Thích Huyền Diệu lần đầu tìm về Bồ Đề Đạo Tràng chiêm bái cội Bồ Đề thiêng. Từ nỗi niềm mong mỏi có một mái chùa mang hồn cốt Việt Nam cho chư Tăng và Phật tử xa quê nương tựa, Thầy đã phát đại nguyện xây dựng An Việt Nam Phật Quốc Tự.\n\nKhởi đầu chỉ từ mảnh đất khiêm tốn 450 m², trải qua bao nhọc nhằn bền bỉ với hạnh nguyện phụng sự, ngôi chùa đã mở rộng lên đến 30.000 m² tại Bồ Đề Đạo Tràng — trở thành điểm dừng chân quen thuộc của đoàn trong Ngày 3 hành trình.\n\n**Video bổ sung liên quan:** Xem thêm phần chia sẻ tại [YouTube Official](https://www.youtube.com/watch?v=6iB1n65RtWc).',
+      'Năm 1969, khi đang theo học tại Pháp, Thầy Thích Huyền Diệu lần đầu tìm về Bồ Đề Đạo Tràng chiêm bái cội Bồ Đề thiêng. Từ nỗi niềm mong mỏi có một mái chùa mang hồn cốt Việt Nam cho chư Tăng và Phật tử xa quê nương tựa, Thầy đã phát đại nguyện xây dựng An Việt Nam Phật Quốc Tự.\n\nKhởi đầu chỉ từ mảnh đất khiêm tốn 450 m², trải qua bao nhọc nhằn bền bỉ với hạnh nguyện phụng sự, ngôi chùa đã mở rộng lên đến 30.000 m² tại Bồ Đề Đạo Tràng — trở thành điểm dừng chân quen thuộc của đoàn trong Ngày 03 hành trình.\n\n**Video bổ sung liên quan:** Xem thêm phần chia sẻ tại [YouTube Official](https://www.youtube.com/watch?v=6iB1n65RtWc).',
     category: 'lich_su',
     youtube_video_id: 'XKAIyiT4uMU',
     source_channel: 'Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official',
@@ -149,7 +149,7 @@ export const FALLBACK_ARTICLES: ArticleEntity[] = [
     status: 'published',
     sort_order: 2,
     published_at: '2026-04-01T08:10:00Z',
-    updated_at: '2026-04-01T08:10:00Z',
+    updated_at: '2026-12-25T08:10:00Z',
   },
   {
     id: 'art-2',
@@ -170,7 +170,7 @@ export const FALLBACK_ARTICLES: ArticleEntity[] = [
     status: 'published',
     sort_order: 3,
     published_at: '2026-04-01T08:20:00Z',
-    updated_at: '2026-04-01T08:20:00Z',
+    updated_at: '2026-12-25T08:20:00Z',
   },
   {
     id: 'art-3',
@@ -185,22 +185,22 @@ export const FALLBACK_ARTICLES: ArticleEntity[] = [
     source_channel: 'Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official',
     source_url: 'https://www.youtube.com/watch?v=6iB1n65RtWc',
     thumbnail_url: 'https://i.ytimg.com/vi/6iB1n65RtWc/hqdefault.jpg',
-    linked_day_numbers: [0, 7],
+    linked_day_numbers: [1, 7],
     linked_holy_site_code: 'lumbini',
     is_featured: false,
     status: 'published',
     sort_order: 4,
     published_at: '2026-04-01T08:30:00Z',
-    updated_at: '2026-04-01T08:30:00Z',
+    updated_at: '2026-12-25T08:30:00Z',
   },
   {
     id: 'art-4',
     slug: 'dau-tich-ca-ty-la-ve',
     title: 'Dấu tích cung điện thành Ca Tỳ La Vệ trước giờ xuất gia',
     excerpt:
-      'Tìm hiểu bối cảnh cố đô Ca Tỳ La Vệ và phần mộ vua Tịnh Phạn Vương để lắng lòng trước buổi chiêm bái chiều Ngày 7 tại Nepal.',
+      'Tìm hiểu bối cảnh cố đô Ca Tỳ La Vệ và khu tưởng niệm Vua Tịnh Phạn để lắng lòng trước buổi chiêm bái chiều Ngày 07 tại Nepal.',
     content_markdown:
-      'Chiều Ngày 7, sau khi đảnh lễ vườn Lâm Tỳ Ni, đoàn sẽ dừng chân tại cố đô Ca Tỳ La Vệ (Kapilavastu) và phần mộ vua Tịnh Phạn Vương. Đây là nơi Thái tử Tất Đạt Đa đã lớn lên trong nhung lụa suốt 29 năm trước khi dứt khoát rời bỏ ngai vàng, vượt thành xuất gia tìm phương thuốc cứu khổ cho nhân loại.\n\nĐứng giữa những nền gạch cổ tĩnh lặng của cung điện xưa, hành giả dễ dàng cảm nhận sâu sắc ý chí xuất trần và tình thương vô lượng của bậc Đạo Sư.',
+      'Chiều Ngày 07, sau khi đảnh lễ vườn Lâm Tỳ Ni, đoàn sẽ dừng chân tại cố đô Ca Tỳ La Vệ (Kapilavastu) và khu tưởng niệm Vua Tịnh Phạn. Đây là nơi Thái tử Tất Đạt Đa đã lớn lên trong nhung lụa suốt 29 năm trước khi dứt khoát rời bỏ ngai vàng, vượt thành xuất gia tìm phương thuốc cứu khổ cho nhân loại.\n\nĐứng giữa những nền gạch cổ tĩnh lặng của cung điện xưa, hành giả dễ dàng cảm nhận sâu sắc ý chí xuất trần và tình thương vô lượng của bậc Đạo Sư.',
     category: 'lich_su',
     youtube_video_id: 'Slf5TYHtSi0',
     source_channel: 'Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official',
@@ -212,16 +212,16 @@ export const FALLBACK_ARTICLES: ArticleEntity[] = [
     status: 'published',
     sort_order: 5,
     published_at: '2026-04-01T08:40:00Z',
-    updated_at: '2026-04-01T08:40:00Z',
+    updated_at: '2026-12-25T08:40:00Z',
   },
   {
     id: 'art-5',
     slug: 'huong-dan-lay-kinh-phap-hoa',
     title: 'Thực hành chiêm bái: Hướng dẫn lạy kinh Diệu Pháp Liên Hoa',
     excerpt:
-      'Hướng dẫn thực hành lạy kinh Pháp Hoa và lắng tâm tọa thiền dưới cội Bồ Đề trong Ngày 2 và Ngày 11 để chuyến đi thực sự chuyển hóa nội tâm.',
+      'Hướng dẫn thực hành lạy kinh Pháp Hoa và lắng tâm tọa thiền dưới cội Bồ Đề trong Ngày 02 và Ngày 11 để chuyến đi thực sự chuyển hóa nội tâm.',
     content_markdown:
-      'Trong lịch trình 12 ngày, đoàn dành thời gian trọn vẹn tại Bồ Đề Đạo Tràng (đặc biệt là buổi tối Ngày 2 và trọn Ngày 11 tự do tu tập) để quý đồng đạo có thể lễ Phật, tụng kinh, kinh hành và hành trì theo sở nguyện.\n\nThực hành lạy kinh Diệu Pháp Liên Hoa với thân tâm thư thái, nhịp thở đều đặn và tâm thành kính giúp lắng dịu phiền não, khơi mở hạt giống Bồ Đề ngay dưới tán cây thiêng nơi Đức Thế Tôn thành đạo.\n\n**Video thực hành bổ sung:** Xem thêm bài chia sẻ [hành trì kinh Pháp Hoa](https://www.youtube.com/watch?v=W1gRuQi2rUs).',
+      'Trong lịch trình 12 ngày, đoàn dành thời gian trọn vẹn tại Bồ Đề Đạo Tràng (đặc biệt là buổi tối Ngày 02, Ngày 03 và trọn Ngày 11 tu tập & tri ân) để quý đồng đạo có thể lễ Phật, tụng kinh, kinh hành và hành trì theo sở nguyện.\n\nThực hành lạy kinh Diệu Pháp Liên Hoa với thân tâm thư thái, nhịp thở đều đặn và tâm thành kính giúp lắng dịu phiền não, khơi mở hạt giống Bồ Đề ngay dưới tán cây thiêng nơi Đức Thế Tôn thành đạo.\n\n**Video thực hành bổ sung:** Xem thêm bài chia sẻ [hành trì kinh Pháp Hoa](https://www.youtube.com/watch?v=W1gRuQi2rUs).',
     category: 'tu_tap',
     youtube_video_id: 'WpRdYwlOWNI',
     source_channel: 'Khi Hồng Hạc Bay Về – Thầy Huyền Diệu Official',
@@ -233,7 +233,7 @@ export const FALLBACK_ARTICLES: ArticleEntity[] = [
     status: 'published',
     sort_order: 6,
     published_at: '2026-04-01T08:50:00Z',
-    updated_at: '2026-04-01T08:50:00Z',
+    updated_at: '2026-12-25T08:50:00Z',
   },
 ];
 
@@ -241,7 +241,7 @@ export const FALLBACK_PUBLIC_BUNDLE = {
   tour: FALLBACK_TOUR,
   booked_seats: 0,
   remaining_seats: 30,
-  phase2_deadline_date: '2026-10-05',
+  phase2_deadline_date: '2027-02-15',
   holy_sites: SACRED_SITES.map((s, idx) => ({
     id: `site-${s.id}`,
     tour_id: 'tour-dp26',
@@ -259,9 +259,9 @@ export const FALLBACK_PUBLIC_BUNDLE = {
     image_alt: s.imageAlt,
   })),
   itinerary_days: ITINERARY_DAYS.map((d, idx) => ({
-    id: `day-${idx}`,
+    id: d.id,
     tour_id: 'tour-dp26',
-    day_number: idx,
+    day_number: idx + 1,
     day_label: d.dayLabel,
     date_label: d.dateLabel,
     weekday: d.weekday,
@@ -292,5 +292,5 @@ export function getDayIdFromDayNumber(dayNumber: number): string {
 }
 
 export function getDayLabelFromDayNumber(dayNumber: number): string {
-  return dayNumber === 0 ? 'Tối 19/10' : `Ngày ${dayNumber}`;
+  return dayNumber === 0 ? 'Khởi hành' : `Ngày ${String(dayNumber).padStart(2, '0')}`;
 }

@@ -17,7 +17,9 @@ import {
   getArticleCategoryLabel,
   type PublicArticleSummary,
 } from '../lib/publicApi';
+import { buildArticleSharePayload } from '../lib/socialShare';
 import { LotusMark } from './BuddhistMotifs';
+import { QuickShareButton, SocialShareBar } from './SocialShareBar';
 
 interface CamNangSectionProps {
   holySites: HolySiteEntity[];
@@ -199,11 +201,11 @@ export function CamNangSection({
             </p>
           </div>
 
-          {/* Category Filter Tabs */}
+          {/* Category Filter Tabs — Strictly Single-Row on Desktop & Horizontal Scroll on Narrow Mobile */}
           <div
             role="tablist"
             aria-label="Lọc cẩm nang theo chuyên mục"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F2EBE0] border border-[#E4D9C8] self-start lg:self-auto"
+            className="inline-flex flex-nowrap overflow-x-auto no-scrollbar max-w-full items-center gap-1 p-1 rounded-lg bg-[#F2EBE0] border border-[#E4D9C8] self-start lg:self-auto shrink-0"
           >
             {CATEGORY_TABS.map((tab) => {
               const active = activeCategory === tab.id;
@@ -214,7 +216,7 @@ export function CamNangSection({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveCategory(tab.id)}
-                  className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-[#FAF7F2] text-[#6E2220] shadow-xs'
                       : 'text-[#57473D] hover:text-[#2A1E17]'
@@ -227,8 +229,8 @@ export function CamNangSection({
           </div>
         </div>
 
-        {/* 6-Article Curatorial Grid with Privacy-First Video Facade */}
-        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 lg:gap-8">
+        {/* 6-Article Curatorial Grid with Privacy-First Video Facade & Equal-Height Cards */}
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 lg:gap-8 items-stretch">
           {filteredArticles.map((art) => {
             const site = art.linked_holy_site_code
               ? sites.find((s) => s.code === art.linked_holy_site_code)
@@ -237,7 +239,7 @@ export function CamNangSection({
             return (
               <article
                 key={art.id}
-                className="group bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] overflow-hidden flex flex-col transition-colors duration-200 hover:border-[#C9963B]"
+                className="group h-full bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] overflow-hidden flex flex-col transition-colors duration-200 hover:border-[#C9963B]"
               >
                 {/* Privacy-First Click-to-Load Thumbnail Facade */}
                 <a
@@ -292,10 +294,8 @@ export function CamNangSection({
                     </p>
                   </div>
 
-                  <div className="mt-4 pt-3.5 border-t border-[#E4D9C8] flex items-center justify-between gap-3">
-                    <span className="text-[11px] text-[#7A6A5F] truncate">
-                      Thầy Huyền Diệu Official
-                    </span>
+                  <div className="mt-auto pt-4 border-t border-[#E4D9C8] flex items-center justify-between gap-2.5">
+                    <QuickShareButton payload={buildArticleSharePayload(art)} />
                     <a
                       href={`/cam-nang/${encodeURIComponent(art.slug)}`}
                       onClick={(e) => {
@@ -423,6 +423,14 @@ export function CamNangSection({
                         </Fragment>
                       ))}
                   </div>
+
+                  {/* 1-Tap Social Share inside Modal */}
+                  <SocialShareBar
+                    payload={buildArticleSharePayload(loadedArticle)}
+                    heading="Chia sẻ bài viết này"
+                    subtitle="Gửi nhanh tư liệu cẩm nang cho người thân, nhóm Zalo hoặc bạn đạo."
+                    className="mt-6"
+                  />
 
                   {/* 2-Way Cross-Links Back to Sacred Site & Itinerary Days */}
                   {(linkedSite || loadedArticle.linked_day_numbers.length > 0) && (

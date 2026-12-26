@@ -279,9 +279,11 @@ export function buildZaloPrefillUrl(params: {
   bookingCode: string;
   contactName: string;
   pilgrimCount: number;
+  solarDatesLabel?: string;
 }): { zaloUrl: string; prefillMessage: string } {
   const cleanPhone = normalizeVietnamesePhone(params.coordinatorPhoneRaw);
-  const prefillMessage = `Kính chào Tịnh Thanh, tôi là ${params.contactName} vừa đăng ký hành hương Đất Phật 20/10–31/10/2026 (${params.pilgrimCount} người). Mã giữ chỗ của tôi là ${params.bookingCode}. Nhờ đoàn xác nhận và hướng dẫn đặt cọc Đợt 1 ạ.`;
+  const datesLabel = params.solarDatesLabel?.trim() || 'Đầu Xuân 2027 (02/03–14/03/2027)';
+  const prefillMessage = `Kính chào Tịnh Thanh, tôi là ${params.contactName} vừa đăng ký hành hương Đất Phật ${datesLabel} (${params.pilgrimCount} người). Mã giữ chỗ của tôi là ${params.bookingCode}. Nhờ đoàn xác nhận và hướng dẫn đặt cọc Đợt 1 ạ.`;
   const zaloUrl = `https://zalo.me/${cleanPhone}`;
   return { zaloUrl, prefillMessage };
 }

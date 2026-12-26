@@ -164,7 +164,7 @@ export class SeoUseCases {
     return {
       title: `Đường Về Đất Phật — ${effectiveTour.title} (${effectiveTour.solar_dates_label})`,
       description:
-        'Chương trình hành hương 12 ngày Ấn Độ – Nepal chiêm bái Tứ Động Tâm: Bồ Đề Đạo Tràng, Vườn Lộc Uyển, Câu Thi Na và Lâm Tỳ Ni. Trọn gói 25 triệu VNĐ, đồ chay Việt Nam thanh tịnh.',
+        'Chương trình hành hương 12 ngày Đầu Xuân Đinh Mùi 2027 (02/03 – 14/03/2027) chiêm bái Tứ Động Tâm Ấn Độ – Nepal: Bồ Đề Đạo Tràng, Câu Thi Na, Lâm Tỳ Ni và Vườn Lộc Uyển. Trọn gói 28 triệu VNĐ, cơm chay Việt Nam thanh tịnh.',
       canonicalUrl: `${this.siteUrl}/`,
       ogType: 'website',
       ogImage: defaultOgImage,

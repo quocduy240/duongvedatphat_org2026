@@ -1,16 +1,18 @@
 import { ArrowDownRight, Check, FileText, Phone, Search } from 'lucide-react';
+import type { FontScaleLevel } from '../App';
 import type { AnnouncementEntity, ItineraryMetaEntity, TourEntity } from '../domain/entities';
 import { OVERVIEW_PILLARS, SITE_INFO } from '../data/pilgrimageData';
-import { formatVnd } from '../lib/publicApi';
+import { formatIsoDateVi, formatVnd } from '../lib/publicApi';
 import { ResilientImage } from './BuddhistMotifs';
 
 interface HeroSectionProps {
   tour: TourEntity;
   itineraryMeta?: ItineraryMetaEntity;
   remainingSeats: number;
+  phase2DeadlineDate: string;
   pinnedAnnouncement: AnnouncementEntity | null;
-  largeText: boolean;
-  onToggleLargeText: (enabled: boolean) => void;
+  fontScale: FontScaleLevel;
+  onChangeFontScale: (level: FontScaleLevel) => void;
   onNavigateLookup: () => void;
   onOpenPdf?: () => void;
 }
@@ -25,9 +27,10 @@ export function HeroSection({
   tour,
   itineraryMeta,
   remainingSeats,
+  phase2DeadlineDate,
   pinnedAnnouncement,
-  largeText,
-  onToggleLargeText,
+  fontScale,
+  onChangeFontScale,
   onNavigateLookup,
   onOpenPdf,
 }: HeroSectionProps) {
@@ -36,11 +39,13 @@ export function HeroSection({
   const pillars =
     itineraryMeta && itineraryMeta.pillars.length > 0 ? itineraryMeta.pillars : OVERVIEW_PILLARS;
   const phoneRaw = tour.coordinator_phone.replace(/[^\d+]/g, '') || SITE_INFO.coordinatorPhoneRaw;
+  const phase2DateLabel = formatIsoDateVi(phase2DeadlineDate) || '15/02/2027';
+
   return (
-    <section id="top" className="pt-5 pb-14 sm:pt-8 sm:pb-20 lg:pt-10 lg:pb-24">
+    <section id="top" className="pt-4 pb-12 sm:pt-7 sm:pb-16 lg:pt-8 lg:pb-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Quiet Operational Utility Strip: Announcement + Elder-Friendly A/A+ Switcher */}
-        <div className="pb-5 mb-7 sm:mb-9 border-b border-[#E4D9C8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Quiet Operational Utility Strip: Announcement + Elder-Friendly A / A+ / A++ Switcher */}
+        <div className="pb-4 mb-6 sm:mb-8 border-b border-[#E4D9C8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0 flex-1 text-xs sm:text-sm text-[#57473D] leading-relaxed">
             {pinnedAnnouncement ? (
               <p className="truncate sm:whitespace-normal">
@@ -75,40 +80,36 @@ export function HeroSection({
             >
               <span className="hidden sm:inline text-[#7A6A5F]">Cỡ chữ:</span>
               <div className="inline-flex items-center rounded border border-[#E4D9C8] bg-[#F2EBE0] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => onToggleLargeText(false)}
-                  aria-pressed={!largeText}
-                  title="Cỡ chữ tiêu chuẩn"
-                  className={`px-2 py-0.5 min-h-[28px] text-xs font-semibold rounded-xs transition-colors ${
-                    !largeText
-                      ? 'bg-[#FAF7F2] text-[#6E2220]'
-                      : 'text-[#57473D] hover:text-[#2A1E17]'
-                  }`}
-                >
-                  A
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleLargeText(true)}
-                  aria-pressed={largeText}
-                  title="Cỡ chữ lớn dễ đọc cho cô bác lớn tuổi"
-                  className={`px-2 py-0.5 min-h-[28px] text-sm font-semibold rounded-xs transition-colors ${
-                    largeText
-                      ? 'bg-[#FAF7F2] text-[#6E2220]'
-                      : 'text-[#57473D] hover:text-[#2A1E17]'
-                  }`}
-                >
-                  A+
-                </button>
+                {(
+                  [
+                    { id: '1', label: 'A', title: 'Cỡ chữ tiêu chuẩn (100%)', sizeClass: 'text-xs' },
+                    { id: '1.125', label: 'A+', title: 'Cỡ chữ lớn dễ đọc (112.5%)', sizeClass: 'text-[13px]' },
+                    { id: '1.25', label: 'A++', title: 'Cỡ chữ rất lớn cho cô bác lớn tuổi (125%)', sizeClass: 'text-sm' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeFontScale(opt.id)}
+                    aria-pressed={fontScale === opt.id}
+                    title={opt.title}
+                    className={`px-2 py-0.5 min-h-[28px] ${opt.sizeClass} font-semibold rounded-xs transition-colors whitespace-nowrap ${
+                      fontScale === opt.id
+                        ? 'bg-[#FAF7F2] text-[#6E2220]'
+                        : 'text-[#57473D] hover:text-[#2A1E17]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
         </div>
 
         {/* Editorial Intro Split */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          {/* Left Column: Sacred Typography & Primary Action */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-11 items-stretch">
+          {/* Left Column: Sacred Typography, Decision-First Payment Strip & Primary Action */}
           <div className="lg:col-span-6 flex flex-col justify-between">
             <div>
               <p className="text-xs sm:text-sm font-medium tracking-wide text-[#965310] flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -122,14 +123,14 @@ export function HeroSection({
               </p>
 
               <h1
-                className="mt-3.5 font-serif font-semibold text-[#2A1E17] tracking-tight leading-[1.08]"
-                style={{ fontSize: 'clamp(2.35rem, 4.4vw, 3.85rem)' }}
+                className="mt-3 font-serif font-semibold text-[#2A1E17] tracking-tight leading-[1.08]"
+                style={{ fontSize: 'clamp(2.25rem, 4.2vw, 3.65rem)' }}
               >
                 {tour.title}
               </h1>
 
               {/* Quiet Unboxed Key Trip Metadata */}
-              <div className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:text-base text-[#57473D] tabular-nums">
+              <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:text-base text-[#57473D] tabular-nums">
                 <span className="font-semibold text-[#6E2220]">{tour.solar_dates_label}</span>
                 <span aria-hidden="true" className="text-[#C9963B]">
                   ·
@@ -144,23 +145,54 @@ export function HeroSection({
               </div>
 
               {/* Opening Vow Pull Quote */}
-              <blockquote className="mt-6 py-5 border-y border-[#E4D9C8] font-serif italic text-lg sm:text-xl leading-relaxed text-[#3F2F26]">
+              <blockquote className="mt-5 py-4 border-y border-[#E4D9C8] font-serif italic text-lg sm:text-[1.18rem] leading-relaxed text-[#3F2F26]">
                 {openingVow}
               </blockquote>
             </div>
 
             <div>
+              {/* Decision-First 3-Column Deposit & Seat Strip */}
+              <div className="mt-5 grid grid-cols-3 divide-x divide-[#E4D9C8] rounded-md border border-[#E4D9C8] bg-[#F2EBE0]/65 text-left">
+                <div className="px-3 py-2.5 sm:px-3.5 sm:py-3">
+                  <p className="text-[11px] font-medium text-[#7A6A5F]">Đợt 1 · Đặt cọc</p>
+                  <p className="mt-0.5 text-xs sm:text-sm font-semibold text-[#6E2220] tabular-nums">
+                    {formatVnd(tour.deposit_phase1_vnd)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#57473D] leading-snug">
+                    Giữ chỗ &amp; làm Visa
+                  </p>
+                </div>
+                <div className="px-3 py-2.5 sm:px-3.5 sm:py-3">
+                  <p className="text-[11px] font-medium text-[#7A6A5F]">Đợt 2 · Hoàn tất</p>
+                  <p className="mt-0.5 text-xs sm:text-sm font-semibold text-[#2A1E17] tabular-nums">
+                    {formatVnd(tour.deposit_phase2_vnd)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#57473D] leading-snug tabular-nums">
+                    Trước {phase2DateLabel}
+                  </p>
+                </div>
+                <div className="px-3 py-2.5 sm:px-3.5 sm:py-3">
+                  <p className="text-[11px] font-medium text-[#7A6A5F]">Chỗ còn trống</p>
+                  <p className="mt-0.5 text-xs sm:text-sm font-semibold text-[#2A1E17] tabular-nums">
+                    {remainingSeats} / {tour.max_seats} chỗ
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#57473D] leading-snug">
+                    Đoàn nhỏ trang nghiêm
+                  </p>
+                </div>
+              </div>
+
               {/* Action Area: One primary CTA + quiet utility links */}
-              <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3.5">
                 <a
                   href="#dang-ky"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#551917] transition-colors duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[48px] rounded-md bg-[#6E2220] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#551917] transition-colors duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B86B1A]"
                 >
                   <span>Đăng ký giữ chỗ</span>
                   <ArrowDownRight className="w-4 h-4 shrink-0" />
                 </a>
 
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                   <a
                     href="/lich-trinh-pdf"
                     onClick={(e) => {
@@ -169,7 +201,7 @@ export function HeroSection({
                         onOpenPdf();
                       }
                     }}
-                    className="inline-flex items-center gap-2 py-2.5 min-h-[44px] text-sm font-medium text-[#6E2220] hover:text-[#965310] underline underline-offset-4 decoration-[#C9963B]/70 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-md border border-[#C9963B]/70 bg-[#FAF7F2] text-sm font-medium text-[#6E2220] hover:bg-[#F2EBE0] transition-colors whitespace-nowrap"
                   >
                     <FileText className="w-4 h-4 shrink-0" />
                     <span>Tải lịch trình (PDF)</span>
@@ -177,7 +209,7 @@ export function HeroSection({
 
                   <a
                     href={`tel:${phoneRaw}`}
-                    className="inline-flex items-center gap-2 py-2.5 min-h-[44px] text-sm font-medium text-[#57473D] hover:text-[#2A1E17] transition-colors whitespace-nowrap tabular-nums"
+                    className="inline-flex items-center gap-1.5 py-2 min-h-[44px] text-sm font-medium text-[#57473D] hover:text-[#2A1E17] transition-colors whitespace-nowrap tabular-nums"
                   >
                     <Phone className="w-4 h-4 text-[#B86B1A] shrink-0" />
                     <span>
@@ -188,7 +220,7 @@ export function HeroSection({
               </div>
 
               {/* 3 Quiet Trust Signals */}
-              <ul className="mt-5 pt-4 border-t border-[#E4D9C8]/75 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-[#57473D]">
+              <ul className="mt-4 pt-3.5 border-t border-[#E4D9C8]/75 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-[#57473D]">
                 {TRUST_SIGNALS.map((signal) => (
                   <li key={signal} className="flex items-start gap-2">
                     <Check

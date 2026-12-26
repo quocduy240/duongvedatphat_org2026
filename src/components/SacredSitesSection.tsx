@@ -63,8 +63,8 @@ export function SacredSitesSection({
           </p>
         </div>
 
-        {/* 2x2 Curatorial Grid of the Four Sacred Sites */}
-        <div className="mt-10 sm:mt-12 grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-10">
+        {/* 2x2 Curatorial Grid of the Four Sacred Sites — Compact 16:10 Framing */}
+        <div className="mt-9 sm:mt-11 grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
           {sites.map((site) => {
             const siteArticlesCount = articles.filter(
               (a) => a.linked_holy_site_code === site.code
@@ -76,15 +76,15 @@ export function SacredSitesSection({
                 key={site.id}
                 className="group bg-[#FAF7F2] rounded-lg border border-[#E4D9C8] overflow-hidden flex flex-col transition-colors duration-200 hover:border-[#C9963B]"
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-[#EBE2D3]">
+                <div className="relative aspect-[16/10] overflow-hidden bg-[#EBE2D3]">
                   <ResilientImage
                     src={site.image_url}
                     alt={site.image_alt}
                     fallbackTitle={site.name}
                     className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
-                  <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#2A1E17]/65 to-transparent pointer-events-none" />
-                  <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between text-xs text-[#FAF7F2]">
+                  <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#2A1E17]/70 to-transparent pointer-events-none" />
+                  <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-[#FAF7F2]">
                     <span className="font-medium tracking-wide">
                       {orderLabel} · {site.meaning}
                     </span>

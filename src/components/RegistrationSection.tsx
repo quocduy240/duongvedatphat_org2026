@@ -423,7 +423,7 @@ export function RegistrationSection({
     }
   };
 
-  const phase2DateLabel = formatIsoDateVi(phase2DeadlineDate) || '05/10/2026';
+  const phase2DateLabel = formatIsoDateVi(phase2DeadlineDate) || '15/02/2027';
 
   return (
     <section id="dang-ky" className="py-14 sm:py-20 lg:py-24">
@@ -436,7 +436,7 @@ export function RegistrationSection({
                 Chỉ Dẫn &amp; Đăng Ký Hành Hương
               </p>
               <h2 className="mt-2 font-serif text-3xl sm:text-4xl font-semibold text-[#2A1E17] leading-tight">
-                Kết duyên lành cho chuyến hành hương 2026
+                Kết duyên lành cho chuyến hành hương Đầu Xuân 2027
               </h2>
 
               <blockquote className="mt-6 py-5 border-y border-[#E4D9C8] font-serif italic text-lg sm:text-xl leading-relaxed text-[#3F2F26]">
@@ -497,15 +497,41 @@ export function RegistrationSection({
                 </div>
               </div>
 
-              <div className="mt-5 text-xs sm:text-sm text-[#57473D]">
-                Đã có mã giữ chỗ <strong className="text-[#2A1E17]">DP26-XXXX</strong>?{' '}
-                <button
-                  type="button"
-                  onClick={() => onNavigateLookup()}
-                  className="font-semibold text-[#6E2220] underline underline-offset-4 hover:text-[#965310]"
-                >
-                  Tra cứu tiến độ cọc &amp; visa tại đây
-                </button>
+              {/* 3 Clear Steps After Submitting */}
+              <div className="mt-5 p-5 rounded-lg bg-[#FAF7F2] border border-[#E4D9C8]">
+                <p className="text-xs font-semibold text-[#965310] tracking-wide">
+                  3 bước sau khi gửi phiếu giữ chỗ
+                </p>
+                <ol className="mt-3 space-y-2.5 text-xs sm:text-sm text-[#57473D]">
+                  <li className="flex items-baseline gap-2.5">
+                    <span className="font-semibold text-[#6E2220] tabular-nums shrink-0">01.</span>
+                    <span>
+                      Hệ thống cấp ngay mã giữ chỗ{' '}
+                      <strong className="text-[#2A1E17]">{effectiveDepartureCode}-XXXX</strong>.
+                    </span>
+                  </li>
+                  <li className="flex items-baseline gap-2.5">
+                    <span className="font-semibold text-[#6E2220] tabular-nums shrink-0">02.</span>
+                    <span>
+                      {tour.coordinator_name} liên hệ qua Điện thoại / Zalo để xác nhận chỗ và hướng
+                      dẫn hồ sơ Visa.
+                    </span>
+                  </li>
+                  <li className="flex items-baseline gap-2.5">
+                    <span className="font-semibold text-[#6E2220] tabular-nums shrink-0">03.</span>
+                    <span>
+                      Theo dõi tiến độ đặt cọc, mã VietQR và nộp ảnh hộ chiếu tại mục{' '}
+                      <button
+                        type="button"
+                        onClick={() => onNavigateLookup()}
+                        className="font-semibold text-[#6E2220] underline underline-offset-4 hover:text-[#965310]"
+                      >
+                        Tra cứu hồ sơ
+                      </button>
+                      .
+                    </span>
+                  </li>
+                </ol>
               </div>
             </div>
           </div>
@@ -810,7 +836,7 @@ export function RegistrationSection({
                     />
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label
                       htmlFor="pilgrim-count"
                       className="block text-sm font-medium text-[#2A1E17]"
@@ -831,7 +857,7 @@ export function RegistrationSection({
                     </select>
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label
                       htmlFor="pilgrim-room"
                       className="block text-sm font-medium text-[#2A1E17]"
@@ -863,7 +889,7 @@ export function RegistrationSection({
                       className="mt-1.5 w-full min-h-[46px] px-3.5 py-2.5 rounded-md bg-white border border-[#D8CBB8] text-base sm:text-sm text-[#2A1E17] focus:outline-none focus:border-[#6E2220] focus:ring-2 focus:ring-[#B86B1A]/20"
                     >
                       <option value="Đã có hộ chiếu còn hạn ≥ 6 tháng">
-                        Đã có hộ chiếu còn hạn từ 6 tháng trở lên (từ tháng 04/2027)
+                        Đã có hộ chiếu còn hạn từ 6 tháng trở lên (đến từ 02/09/2027)
                       </option>
                       <option value="Đang làm mới / gia hạn hộ chiếu">
                         Đang làm mới hoặc gia hạn hộ chiếu

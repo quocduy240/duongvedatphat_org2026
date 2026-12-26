@@ -71,7 +71,7 @@ export function renderBookingNotificationEmail(payload: BookingNotificationEmail
 <body style="margin:0;padding:24px;background:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#2A1E17;">
   <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4D9C8;border-radius:10px;overflow:hidden;">
     <div style="background:#6E2220;color:#FAF7F2;padding:20px 24px;">
-      <p style="margin:0;font-size:12px;letter-spacing:0.06em;color:#DFB262;">DUONGVEDATPHAT.ORG · HÀNH HƯƠNG ẤN ĐỘ – NEPAL 2026</p>
+      <p style="margin:0;font-size:12px;letter-spacing:0.06em;color:#DFB262;">DUONGVEDATPHAT.ORG · HÀNH HƯƠNG ẤN ĐỘ – NEPAL ĐẦU XUÂN 2027</p>
       <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;">Phiếu Ghi Danh Hành Hương Mới</h1>
     </div>
     <div style="padding:24px;">

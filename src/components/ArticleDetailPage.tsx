@@ -18,7 +18,9 @@ import {
   getArticleCategoryLabel,
   type PublicArticleSummary,
 } from '../lib/publicApi';
+import { buildArticleSharePayload } from '../lib/socialShare';
 import { DharmaDivider, LotusMark } from './BuddhistMotifs';
+import { SocialShareBar } from './SocialShareBar';
 
 interface ArticleDetailPageProps {
   slug: string;
@@ -199,6 +201,13 @@ export function ArticleDetailPage({
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-[#57473D] max-w-prose">
             {article.excerpt}
           </p>
+          <div className="mt-5 pt-4 border-t border-[#E4D9C8]">
+            <SocialShareBar
+              payload={buildArticleSharePayload(article)}
+              variant="inline"
+              heading="Chia sẻ nhanh"
+            />
+          </div>
         </header>
 
         {/* Click-to-Load Privacy-First Video Player */}
@@ -304,12 +313,22 @@ export function ArticleDetailPage({
           </div>
         )}
 
+        {/* Bottom 1-Tap Social Share Card */}
+        <SocialShareBar
+          payload={buildArticleSharePayload(article)}
+          heading="Lan tỏa bài viết thiện duyên này"
+          subtitle="Chia sẻ nhanh bài viết & video tư liệu đến bạn đạo qua Zalo, Facebook, Messenger hoặc Telegram."
+          className="mt-8"
+        />
+
         {/* CTA Banner */}
-        <div className="mt-10 p-6 rounded-lg bg-[#F2EBE0]/75 border border-[#E4D9C8] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="mt-8 p-6 rounded-lg bg-[#F2EBE0]/75 border border-[#E4D9C8] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-[#965310]">Đường Về Đất Phật 2026</p>
+            <p className="text-xs font-medium text-[#965310]">
+              Đầu Xuân Đinh Mùi 2027 · Đường Về Đất Phật
+            </p>
             <h2 className="mt-1 font-serif text-2xl font-semibold text-[#2A1E17]">
-              Đăng ký hành hương Ấn Độ – Nepal 12 ngày
+              Đăng ký hành hương Ấn Độ – Nepal 12 ngày (02/03 – 14/03/2027)
             </h2>
           </div>
           <div className="flex flex-wrap gap-2.5">

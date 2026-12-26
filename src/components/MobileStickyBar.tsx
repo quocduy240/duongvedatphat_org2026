@@ -10,7 +10,7 @@ export function MobileStickyBar({ onClickRegister }: MobileStickyBarProps) {
     <div
       role="region"
       aria-label="Hỗ trợ nhanh hành hương"
-      className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E4D9C8] px-3 py-2"
+      className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E4D9C8] px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <div className="grid grid-cols-3 gap-2">
         <a

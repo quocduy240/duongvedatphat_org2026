@@ -61,7 +61,7 @@ export function CostAndPrepSection({
   const inclusions = tour.inclusions.length > 0 ? tour.inclusions : PACKAGE_INCLUSIONS;
   const exclusions = tour.exclusions.length > 0 ? tour.exclusions : PACKAGE_EXCLUSIONS;
   const depositPolicy = tour.deposit_policy_markdown || DEPOSIT_POLICY_FALLBACK;
-  const phase2DateLabel = formatIsoDateVi(phase2DeadlineDate) || '05/10/2026';
+  const phase2DateLabel = formatIsoDateVi(phase2DeadlineDate) || '15/02/2027';
 
   return (
     <div className="bg-[#F2EBE0]/65 border-y border-[#E4D9C8]">
@@ -262,11 +262,12 @@ export function CostAndPrepSection({
                     Kiểm tra hạn hộ chiếu sớm trước khi nộp Visa
                   </h3>
                   <p className="mt-2.5 text-sm text-[#57473D] leading-relaxed">
-                    Với lịch khởi hành <strong className="text-[#2A1E17]">20/10/2026</strong>, hộ
-                    chiếu gốc cần còn hạn ít nhất đến <strong className="text-[#6E2220]">tháng 04/2027</strong>.
-                    Thời tiết miền Bắc Ấn Độ và Lâm Tỳ Ni cuối tháng 10 dịu mát (khoảng 18–28°C),
-                    sáng sớm và tối se lạnh nên quý đồng đạo nhớ mang theo khăn choàng và áo khoác
-                    mỏng trang nhã.
+                    Với lịch khởi hành <strong className="text-[#2A1E17]">02/03/2027</strong> (Đầu
+                    Xuân Đinh Mùi), hộ chiếu gốc cần còn hạn ít nhất đến{' '}
+                    <strong className="text-[#6E2220]">ngày 02/09/2027</strong> (tối thiểu 06 tháng)
+                    kèm ảnh thẻ 4×6 nền trắng. Thời tiết miền Bắc Ấn Độ và Lâm Tỳ Ni đầu tháng 3
+                    dịu mát (khoảng 16–30°C), sáng sớm se lạnh nên quý đồng đạo nhớ mang nón, áo dài
+                    tay kín đáo và giày dép dễ tháo khi vào nơi thờ tự.
                   </p>
                 </div>
                 <div className="mt-5 pt-4 border-t border-[#E4D9C8] flex flex-wrap items-center justify-between gap-2 text-xs text-[#7A6A5F]">

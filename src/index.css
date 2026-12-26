@@ -27,8 +27,13 @@
     font-size: 16px;
   }
 
-  html.text-large-mode {
+  html.text-large-mode,
+  html[data-font-scale="1.125"] {
     font-size: 18px;
+  }
+
+  html[data-font-scale="1.25"] {
+    font-size: 20px;
   }
 
   h1, h2, h3, .font-editorial {

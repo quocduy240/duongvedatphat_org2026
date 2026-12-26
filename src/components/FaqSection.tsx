@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, MessageCircle, Phone } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, MessageCircle, Phone } from 'lucide-react';
 import type { FaqEntity } from '../domain/entities';
 import { SITE_INFO } from '../data/pilgrimageData';
 
@@ -9,8 +9,19 @@ interface FaqSectionProps {
 
 export function FaqSection({ faqs }: FaqSectionProps) {
   const [openId, setOpenId] = useState<string | null>(faqs[0]?.id ?? null);
+  const [copiedPhone, setCopiedPhone] = useState(false);
 
   if (faqs.length === 0) return null;
+
+  const handleCopyPhone = async () => {
+    try {
+      await navigator.clipboard.writeText(SITE_INFO.coordinatorPhoneRaw);
+      setCopiedPhone(true);
+      window.setTimeout(() => setCopiedPhone(false), 2200);
+    } catch {
+      setCopiedPhone(false);
+    }
+  };
 
   return (
     <section
@@ -34,10 +45,10 @@ export function FaqSection({ faqs }: FaqSectionProps) {
 
             <div className="mt-6 pt-5 border-t border-[#E4D9C8] space-y-2.5 text-sm">
               <p className="text-xs text-[#7A6A5F]">Còn băn khoăn riêng về sức khỏe hay hộ chiếu?</p>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap gap-2">
                 <a
                   href={`tel:${SITE_INFO.coordinatorPhoneRaw}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-md bg-[#FAF7F2] border border-[#E4D9C8] text-xs sm:text-sm font-medium text-[#2A1E17] hover:border-[#B86B1A] transition-colors tabular-nums"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-md bg-[#FAF7F2] border border-[#E4D9C8] text-xs sm:text-sm font-medium text-[#2A1E17] hover:border-[#B86B1A] transition-colors tabular-nums whitespace-nowrap"
                 >
                   <Phone className="w-3.5 h-3.5 text-[#6E2220]" />
                   <span>{SITE_INFO.coordinatorPhoneDisplay}</span>
@@ -46,11 +57,28 @@ export function FaqSection({ faqs }: FaqSectionProps) {
                   href={SITE_INFO.zaloUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-md bg-[#FAF7F2] border border-[#E4D9C8] text-xs sm:text-sm font-medium text-[#6E2220] hover:border-[#6E2220] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-md bg-[#FAF7F2] border border-[#E4D9C8] text-xs sm:text-sm font-medium text-[#6E2220] hover:border-[#6E2220] transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>Hỏi qua Zalo</span>
                 </a>
+                <button
+                  type="button"
+                  onClick={handleCopyPhone}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] rounded-md bg-[#FAF7F2] border border-[#E4D9C8] text-xs font-medium text-[#57473D] hover:text-[#2A1E17] hover:border-[#C9963B] transition-colors whitespace-nowrap"
+                >
+                  {copiedPhone ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#6E2220]" />
+                      <span>Đã chép số</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Chép số Zalo</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>
